@@ -579,7 +579,7 @@ body[data-theme="dark"] select:focus-visible {
 const $=id=>document.getElementById(id);
 const SUPABASE_URL="https://bbamrthmvewxkbqlkgnj.supabase.co", SUPABASE_ANON_KEY="sb_publishable_rpq55RFdQL-sjMqzREzBhw_ef7_dUNX";
 const overlayIds=["authOverlay","setupOverlay","userOverlay","groupOverlay","profileOverlay","storyUploadOverlay","storyViewerOverlay"];
-let mode="login",screen="messages",sb=null,user=null,profile=null,activeConversation=null,realtimeChannel=null,storyObjectURL="",coverObjectURL="",toastTimer=null,peopleCache=[],storiesCache=[],recoveryMode=false,previousUserId=null;
+let mode="login",screen="messages",sb=null,user=null,profile=null,activeConversation=null,realtimeChannel=null,storyObjectURL="",coverObjectURL="",toastTimer=null,peopleCache=[],storiesCache=[],recoveryMode=false,previousUserId=null,conversationViewToken=0,sessionGeneration=0,sendingMessage=false;
 const q=(s)=>document.querySelector(s);
 function toast(text){const el=$("toast");el.textContent=text;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),4200)}
 function open(id){$(id).classList.add("open");document.body.style.overflow="hidden"}
@@ -590,8 +590,8 @@ function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt
 function emptyHTML(title,desc=""){const d=document.createElement("div");d.className="empty";const inner=document.createElement("div"),b=document.createElement("b"),p=document.createElement("p");b.textContent=title;p.textContent=desc;inner.append(b);if(desc)inner.append(p);d.append(inner);return d}
 function requireClient(){if(!sb){toast("الاتصال غير مهيأ: استبدل placeholders بعنوان Supabase ورمز anon.");return false}if(!user){open("authOverlay");toast("سجّل الدخول للمتابعة.");return false}return true}
 function initClient(){if(!window.supabase?.createClient){setStatus("تعذر تحميل Supabase JS v2");toast("لم يتم تحميل مكتبة Supabase؛ لم تُنفذ أي ميزة متصلة.");return}if(SUPABASE_URL.startsWith("__")||SUPABASE_ANON_KEY.startsWith("__")){setStatus("يلزم إعداد الاتصال");return}try{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});setStatus("جاري الاتصال…");sb.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY")showPasswordRecovery();user=session?.user||null;setTimeout(()=>onSession(),0)});sb.auth.getSession().then(({data,error})=>{if(error)throw error;user=data.session?.user||null;onSession()}).catch(e=>{setStatus("تعذر الاتصال");toast(`تعذر التحقق من الجلسة: ${e.message}`)})}catch(e){setStatus("إعداد غير صالح");toast(`تعذر تهيئة Supabase: ${e.message}`)}}
-function resetConversationView(){activeConversation=null;stopRealtime();$("workspace").classList.remove("chat-open");$("composer").style.display="none";$("messageInput").value="";$("messages").replaceChildren(emptyHTML("اختر محادثة","ستظهر رسائلك عند اختيار محادثة."));$("peerName").textContent="مرحبًا بك في RGNOON";$("peerSubtitle").textContent="اختر محادثة لبدء المراسلة";const av=$("peerAvatar");av.replaceChildren();av.textContent="RS"}
-async function onSession(){const nextId=user?.id||null;if(previousUserId!==nextId){resetConversationView();previousUserId=nextId;profile=null;$("headerAvatar").replaceChildren();$("headerAvatar").textContent="؟";$("conversationList").replaceChildren(emptyHTML("جارٍ تحميل المحادثات"));$("peopleList").replaceChildren(emptyHTML("سجّل الدخول لعرض الأشخاص"));$("storiesList").replaceChildren();$("storiesList").append($("addStory"))}if(recoveryMode){setStatus("جلسة استعادة كلمة المرور",true);open("authOverlay");return}if(user){close("authOverlay");setStatus("متصل بحسابك",true);await loadProfile();await Promise.allSettled([loadConversations(),loadStories(),loadAnnouncement()]);if(screen==="people")loadPeople($("searchPeople").value)}else{profile=null;setStatus(sb?"غير مسجل الدخول":"يلزم إعداد الاتصال");$("conversationList").replaceChildren(emptyHTML("سجّل الدخول لعرض محادثاتك","ستظهر المحادثات الحقيقية المرتبطة بحسابك."));$("peopleList").replaceChildren(emptyHTML("سجّل الدخول لعرض الأشخاص"));$("storiesList").replaceChildren();$("storiesList").append($("addStory"));$("composer").style.display="none"}}
+function resetConversationView(){conversationViewToken++;activeConversation=null;stopRealtime();$("workspace").classList.remove("chat-open");$("composer").style.display="none";$("messageInput").value="";$("messages").replaceChildren(emptyHTML("اختر محادثة","ستظهر رسائلك عند اختيار محادثة."));$("peerName").textContent="مرحبًا بك في RGNOON";$("peerSubtitle").textContent="اختر محادثة لبدء المراسلة";const av=$("peerAvatar");av.replaceChildren();av.textContent="RS"}
+async function onSession(){const nextId=user?.id||null;if(previousUserId!==nextId){sessionGeneration++;resetConversationView();previousUserId=nextId;profile=null;$("headerAvatar").replaceChildren();$("headerAvatar").textContent="؟";$("conversationList").replaceChildren(emptyHTML("جارٍ تحميل المحادثات"));$("peopleList").replaceChildren(emptyHTML("سجّل الدخول لعرض الأشخاص"));$("storiesList").replaceChildren();$("storiesList").append($("addStory"))}if(recoveryMode){setStatus("جلسة استعادة كلمة المرور",true);open("authOverlay");return}if(user){close("authOverlay");setStatus("متصل بحسابك",true);await loadProfile();await Promise.allSettled([loadConversations(),loadStories(),loadAnnouncement()]);if(screen==="people")loadPeople($("searchPeople").value)}else{profile=null;setStatus(sb?"غير مسجل الدخول":"يلزم إعداد الاتصال");$("conversationList").replaceChildren(emptyHTML("سجّل الدخول لعرض محادثاتك","ستظهر المحادثات الحقيقية المرتبطة بحسابك."));$("peopleList").replaceChildren(emptyHTML("سجّل الدخول لعرض الأشخاص"));$("storiesList").replaceChildren();$("storiesList").append($("addStory"));$("composer").style.display="none"}}
 async function signed(path,expires=3600){if(!path||!sb)return null;const {data,error}=await sb.storage.from("rgnoon-media").createSignedUrl(path,expires);if(error)throw error;return data.signedUrl}
 async function loadProfile(){if(!user)return;const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").eq("id",user.id).maybeSingle();if(error){toast(`تعذر تحميل ملفك: ${error.message}`);return}profile=data;if(!profile){toast("لم يُنشأ ملفك الشخصي بعد. راجع trigger إنشاء profiles في العقد.");return}$("headerAvatar").replaceChildren();$("headerAvatar").textContent=(profile.display_name||profile.username||"؟").slice(0,1);if(profile.avatar_path){try{const url=await signed(profile.avatar_path);const img=document.createElement("img");img.src=url;img.alt="صورتك";$("headerAvatar").append(img)}catch{}}
 renderProfile();}
@@ -599,12 +599,12 @@ function renderProfile(){if(!profile)return;const box=$("profileContent");box.re
 function initials(p){return (p?.display_name||p?.username||"؟").slice(0,1)}
 async function avatarEl(p,cls="mini-avatar"){const el=document.createElement("span");el.className=cls;el.textContent=initials(p);if(p?.avatar_path){try{const img=document.createElement("img");img.alt="";img.src=await signed(p.avatar_path);el.replaceChildren(img)}catch{}}return el}
 async function loadConversations(){if(!user||!sb)return;const list=$("conversationList");list.replaceChildren();const {data:members,error}=await sb.from("conversation_members").select("conversation_id").eq("user_id",user.id);if(error){list.append(emptyHTML("تعذر تحميل المحادثات",error.message));return}const ids=[...new Set((members||[]).map(x=>x.conversation_id))];if(!ids.length){list.append(emptyHTML("لا توجد محادثات بعد","ابدأ محادثة فردية مع شخص حقيقي."));return}const {data:convs,error:ce}=await sb.from("conversations").select("id,kind,created_at").in("id",ids).eq("kind","direct");if(ce){list.append(emptyHTML("تعذر تحميل المحادثات",ce.message));return}const {data:allMembers,error:me}=await sb.from("conversation_members").select("conversation_id,user_id").in("conversation_id",(convs||[]).map(c=>c.id));if(me){list.append(emptyHTML("تعذر تحميل الأعضاء",me.message));return}const otherIds=[...new Set((allMembers||[]).filter(m=>m.user_id!==user.id).map(m=>m.user_id))];let profs=[];if(otherIds.length){const r=await sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",otherIds);if(r.error){list.append(emptyHTML("تعذر تحميل الملفات الشخصية",r.error.message));return}profs=r.data||[]}const {data:msgs,error:msgErr}=await sb.from("messages").select("id,conversation_id,sender_id,body,created_at").in("conversation_id",(convs||[]).map(c=>c.id)).order("created_at",{ascending:false}).limit(250);if(msgErr){list.append(emptyHTML("تعذر تحميل الرسائل",msgErr.message));return}for(const c of convs||[]){const peerId=(allMembers||[]).find(m=>m.conversation_id===c.id&&m.user_id!==user.id)?.user_id;const p=profs.find(x=>x.id===peerId);const last=(msgs||[]).find(m=>m.conversation_id===c.id);if(!p)continue;const btn=document.createElement("button");btn.className="conversation"+(activeConversation?.id===c.id?" active":"");btn.onclick=()=>selectConversation(c,p);btn.append(await avatarEl(p));const copy=document.createElement("span");copy.className="conv-copy";const b=document.createElement("b");b.textContent=p.display_name||p.username;const sn=document.createElement("span");sn.textContent=last?.body||"ابدأ المحادثة";copy.append(b,sn);const time=document.createElement("span");time.className="conv-time";time.textContent=last?new Date(last.created_at).toLocaleDateString("ar",{month:"numeric",day:"numeric"}):"";btn.append(copy,time);list.append(btn)}if(!list.childNodes.length)list.append(emptyHTML("لا توجد محادثات بعد","ابدأ محادثة فردية مع شخص حقيقي."))}
-async function selectConversation(c,p){activeConversation={id:c.id,peer:p};$("workspace").classList.add("chat-open");$("peerName").textContent=p.display_name||p.username;$("peerSubtitle").textContent="محادثة فردية";const av=await avatarEl(p);$("peerAvatar").replaceWith(av);av.id="peerAvatar";$("composer").style.display="flex";$("messages").replaceChildren();await loadMessages(c.id);subscribeMessages(c.id);}
-async function loadMessages(id){const box=$("messages");box.replaceChildren();const {data,error}=await sb.from("messages").select("id,conversation_id,sender_id,body,created_at").eq("conversation_id",id).order("created_at",{ascending:true}).limit(500);if(error){box.append(emptyHTML("تعذر تحميل الرسائل",error.message));return}for(const m of data||[])renderMessage(m);if(!data?.length)box.append(emptyHTML("لا توجد رسائل بعد","أرسل رسالة نصية لبدء المحادثة."));box.scrollTop=box.scrollHeight}
-function renderMessage(m){const box=$("messages");const old=box.querySelector(".empty");if(old)old.remove();if(box.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`))return;const row=document.createElement("div");row.className="message-row"+(m.sender_id===user.id?" mine":"");row.dataset.messageId=m.id;const bubble=document.createElement("div");bubble.className="message-bubble";bubble.textContent=m.body;const meta=document.createElement("div");meta.className="message-meta";meta.textContent=new Date(m.created_at).toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit"});row.append(bubble,meta);box.append(row);box.scrollTop=box.scrollHeight}
+async function selectConversation(c,p){const viewToken=++conversationViewToken,accountId=user?.id,sessionToken=sessionGeneration;activeConversation={id:c.id,peer:p};$("workspace").classList.add("chat-open");$("peerName").textContent=p.display_name||p.username;$("peerSubtitle").textContent="محادثة فردية";const av=await avatarEl(p);if(viewToken!==conversationViewToken||sessionToken!==sessionGeneration||user?.id!==accountId||activeConversation?.id!==c.id)return;$("peerAvatar").replaceWith(av);av.id="peerAvatar";$("composer").style.display="flex";$("messages").replaceChildren();await loadMessages(c.id,viewToken,accountId,sessionToken);if(viewToken===conversationViewToken&&sessionToken===sessionGeneration&&user?.id===accountId&&activeConversation?.id===c.id)subscribeMessages(c.id);}
+async function loadMessages(id,viewToken=conversationViewToken,accountId=user?.id,sessionToken=sessionGeneration){const box=$("messages");box.replaceChildren();const {data,error}=await sb.from("messages").select("id,conversation_id,sender_id,body,created_at").eq("conversation_id",id).order("created_at",{ascending:true}).limit(500);if(viewToken!==conversationViewToken||sessionToken!==sessionGeneration||user?.id!==accountId||activeConversation?.id!==id)return;if(error){box.append(emptyHTML("تعذر تحميل الرسائل",error.message));return}for(const m of data||[])renderMessage(m);if(!data?.length)box.append(emptyHTML("لا توجد رسائل بعد","أرسل رسالة نصية لبدء المحادثة."));box.scrollTop=box.scrollHeight}
+function renderMessage(m){if(!activeConversation||activeConversation.id!==m.conversation_id)return;const box=$("messages");const old=box.querySelector(".empty");if(old)old.remove();if(box.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`))return;const row=document.createElement("div");row.className="message-row"+(m.sender_id===user.id?" mine":"");row.dataset.messageId=m.id;const bubble=document.createElement("div");bubble.className="message-bubble";bubble.textContent=m.body;const meta=document.createElement("div");meta.className="message-meta";meta.textContent=new Date(m.created_at).toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit"});row.append(bubble,meta);box.append(row);box.scrollTop=box.scrollHeight}
 function stopRealtime(){if(realtimeChannel&&sb)sb.removeChannel(realtimeChannel);realtimeChannel=null}
 function subscribeMessages(id){stopRealtime();realtimeChannel=sb.channel(`messages-${id}`).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:`conversation_id=eq.${id}`},payload=>{if(payload.new)renderMessage(payload.new);loadConversations()}).subscribe(status=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")toast("تعذر تشغيل التحديث المباشر للرسائل؛ تحقق من Realtime وRLS.")})}
-async function sendText(){if(!requireClient()||!activeConversation)return;const body=$("messageInput").value.trim();if(!body)return;if(body.length>3000){toast("الرسالة أطول من الحد المسموح (3000 حرفًا).");return}$("sendMessage").disabled=true;const {data,error}=await sb.from("messages").insert({conversation_id:activeConversation.id,sender_id:user.id,body}).select("id,conversation_id,sender_id,body,created_at").single();$("sendMessage").disabled=false;if(error){toast(`لم تُرسل الرسالة: ${error.message}`);return}$("messageInput").value="";renderMessage(data);loadConversations()}
+async function sendText(){if(sendingMessage)return false;if(!requireClient()||!activeConversation)return false;const conversationId=activeConversation.id,accountId=user.id,sessionToken=sessionGeneration,raw=$("messageInput").value,body=raw.trim();if(!body)return false;if(body.length>3000){toast("الرسالة أطول من الحد المسموح (3000 حرفًا).");return false}const draftKey=`${accountId}:${conversationId}`,draftToken=window.RGNOONDrafts?.capture(draftKey,raw,sessionToken);sendingMessage=true;$("sendMessage").disabled=true;try{const {data,error}=await sb.from("messages").insert({conversation_id:conversationId,sender_id:accountId,body}).select("id,conversation_id,sender_id,body,created_at").single();if(error){if(user?.id===accountId&&sessionToken===sessionGeneration)toast(`لم تُرسل الرسالة: ${error.message}`);return false}window.RGNOONDrafts?.messageSent(draftKey,raw,sessionToken,draftToken);if(sessionToken===sessionGeneration&&user?.id===accountId&&activeConversation?.id===conversationId){if($("messageInput").value===raw)$("messageInput").value="";renderMessage(data)}if(sessionToken===sessionGeneration&&user?.id===accountId)loadConversations();return true}catch(error){if(user?.id===accountId&&sessionToken===sessionGeneration)toast(`لم تُرسل الرسالة: ${error?.message||"خطأ غير متوقع"}`);return false}finally{sendingMessage=false;$("sendMessage").disabled=false}}
 async function loadPeople(term="",target="peopleList"){const list=$(target);list.replaceChildren();if(!requireClient())return;const qv=term.trim();if(qv.length<2){list.append(emptyHTML("اكتب حرفين على الأقل للبحث","سيُبحث في الحسابات الحقيقية فقط."));return}const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").neq("id",user.id).ilike("username",`${qv.replace(/[%_]/g,"\\$&")}%`).order("username").limit(25);if(error){list.append(emptyHTML("تعذر البحث عن المستخدمين",error.message));return}peopleCache=data||[];if(!peopleCache.length){list.append(emptyHTML("لا توجد نتائج","لم نعثر على حساب يطابق البحث."));return}for(const p of peopleCache){const row=document.createElement("div");row.className="conversation";row.append(await avatarEl(p));const copy=document.createElement("span");copy.className="conv-copy";const b=document.createElement("b");b.textContent=p.display_name||p.username;const s=document.createElement("span");s.textContent=`@${p.username}`;copy.append(b,s);const btn=document.createElement("button");btn.className="soft-btn";btn.textContent="مراسلة";btn.onclick=()=>startDirect(p);row.append(copy,btn);list.append(row)}}
 async function startDirect(p){if(!requireClient())return;const {data,error}=await sb.rpc("find_or_create_direct_conversation",{target_user_id:p.id});if(error){toast(`لم تُفتح المحادثة. قد يكون الحظر أو إعداد RPC/RLS مانعًا: ${error.message}`);return}const id=typeof data==="string"?data:data?.id;if(!id){toast("لم تُنشأ المحادثة: استجابة RPC غير متوقعة.");return}close("userOverlay");await loadConversations();await selectConversation({id,kind:"direct"},p);showScreen("messages")}
 async function loadStories(){if(!user||!sb)return;const list=$("storiesList");list.replaceChildren();const add=document.createElement("button");add.className="story add";add.id="addStory";add.innerHTML='<span class="story-ring"><span class="story-inner">＋</span></span><span class="story-name">قصتك</span>';add.onclick=openStoryUpload;list.append(add);const {data,error}=await sb.from("stories").select("id,user_id,media_path,media_type,caption,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(60);if(error){const note=document.createElement("small");note.textContent=`تعذر تحميل القصص: ${error.message}`;list.append(note);return}storiesCache=data||[];if(!storiesCache.length){const note=document.createElement("small");note.textContent="لا توجد قصص نشطة.";list.append(note);return}const pids=[...new Set(storiesCache.map(s=>s.user_id))];const {data:ps}=await sb.from("profiles").select("id,username,display_name,avatar_path").in("id",pids);for(const st of storiesCache){const p=(ps||[]).find(x=>x.id===st.user_id);if(!p)continue;const btn=document.createElement("button");btn.className="story";const ring=document.createElement("span");ring.className="story-ring";const inn=document.createElement("span");inn.className="story-inner";try{const url=await signed(st.media_path,3600);if(st.media_type==="video"){const vid=document.createElement("video");vid.src=url;inn.append(vid)}else{const img=document.createElement("img");img.src=url;img.alt="";inn.append(img)}}catch{}ring.append(inn);const name=document.createElement("span");name.className="story-name";name.textContent=p.display_name||p.username;btn.append(ring,name);btn.onclick=()=>viewStory(st,p);list.append(btn)}}
@@ -1099,18 +1099,22 @@ initClient();
 
   async function openGroup(group) {
     if (!requireGroupClient()) return;
+    const viewToken = ++conversationViewToken, accountId = user?.id, sessionToken = sessionGeneration;
     const id = group.conversation_id || group.id;
     const full = (window.RGNOONGroups.cache || []).find(g => g.conversation_id === id) || group;
     if (!full.members || !full.profiles) {
       try {
         full.members = await fetchAllPages(() => sb.from("conversation_members").select("user_id").eq("conversation_id", id));
         full.profiles = await fetchProfilesByIds(full.members.map(member => member.user_id), "id,username,display_name,avatar_path");
-      } catch (error) { say(`تعذر تحميل أعضاء المجموعة أو هوياتهم: ${error.message}`); return; }
+      } catch (error) { if (viewToken === conversationViewToken && sessionToken === sessionGeneration) say(`تعذر تحميل أعضاء المجموعة أو هوياتهم: ${error.message}`); return; }
     }
+    if (viewToken !== conversationViewToken || sessionToken !== sessionGeneration || user?.id !== accountId) return;
     if (typeof showScreen === "function") await showScreen("messages");
+    if (viewToken !== conversationViewToken || sessionToken !== sessionGeneration || user?.id !== accountId) return;
     activeGroup = full;
     profileCacheByGroup.set(id, new Map((full.profiles || []).map(p => [p.id, p])));
     activeConversation = { id, kind: "group", group: full };
+    window.RGNOONDrafts?.switchToActive();
     el("workspace").classList.add("chat-open");
     el("peerName").textContent = full.name || "مجموعة";
     el("peerSubtitle").textContent = `مجموعة خاصة · ${(full.members || []).length} أعضاء`;
@@ -1118,9 +1122,8 @@ initClient();
     el("peerAvatar").replaceWith(avatar);
     el("profilePeerBtn").style.display = "none";
     el("composer").style.display = "flex";
-    el("messageInput").value = "";
-    await loadGroupMessages(id);
-    if (typeof subscribeMessages === "function") subscribeMessages(id);
+    await loadGroupMessages(id, viewToken, accountId, sessionToken);
+    if (viewToken === conversationViewToken && sessionToken === sessionGeneration && user?.id === accountId && activeConversation?.id === id && typeof subscribeMessages === "function") subscribeMessages(id);
   }
 
   async function ensureGroupSenderProfile(conversationId, senderId) {
@@ -1133,14 +1136,14 @@ initClient();
   }
 
   async function renderGroupMessage(message) {
-    const box = el("messages");
+    const box = el("messages"), sessionToken = sessionGeneration, accountId = user?.id;
     if (box.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)) return;
     const pendingKey = `${message.conversation_id}:${message.id}`;
     if (pendingGroupRender.has(pendingKey)) return;
     pendingGroupRender.add(pendingKey);
     try {
       const person = await ensureGroupSenderProfile(message.conversation_id, message.sender_id);
-      if (activeGroup?.conversation_id !== message.conversation_id) return;
+      if (activeGroup?.conversation_id !== message.conversation_id || sessionToken !== sessionGeneration || user?.id !== accountId || activeConversation?.id !== message.conversation_id) return;
       const old = box.querySelector(".empty"); if (old) old.remove();
       if (box.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)) return;
       const row = document.createElement("div"); row.className = "message-row" + (message.sender_id === user.id ? " mine" : ""); row.dataset.messageId = message.id;
@@ -1153,17 +1156,19 @@ initClient();
     } finally { pendingGroupRender.delete(pendingKey); }
   }
 
-  async function loadGroupMessages(id) {
+  async function loadGroupMessages(id, viewToken = conversationViewToken, accountId = user?.id, sessionToken = sessionGeneration) {
     const box = el("messages"); box.replaceChildren();
     const { data, error } = await sb.from("messages").select("id,conversation_id,sender_id,body,created_at")
       .eq("conversation_id", id).order("created_at", { ascending: false }).limit(500);
+    if (viewToken !== conversationViewToken || sessionToken !== sessionGeneration || user?.id !== accountId || activeConversation?.id !== id) return;
     if (error) { setGroupEmpty(box, "تعذر تحميل رسائل المجموعة", error.message); return; }
     const messages = (data || []).slice().reverse();
     try {
       const profiles = await fetchProfilesByIds(messages.map(m => m.sender_id), "id,username,display_name");
       const cache = profileCacheByGroup.get(id) || new Map();
       profiles.forEach(p => cache.set(p.id, p)); profileCacheByGroup.set(id, cache);
-    } catch (profileError) { setGroupEmpty(box, "تعذر تحميل هويات المرسلين", profileError.message); return; }
+    } catch (profileError) { if (viewToken === conversationViewToken && sessionToken === sessionGeneration) setGroupEmpty(box, "تعذر تحميل هويات المرسلين", profileError.message); return; }
+    if (viewToken !== conversationViewToken || sessionToken !== sessionGeneration || user?.id !== accountId || activeConversation?.id !== id) return;
     if (!messages.length) setGroupEmpty(box, "لا توجد رسائل بعد", "أرسل رسالة نصية إلى أعضاء المجموعة.");
     for (const message of messages) await renderGroupMessage(message);
     box.scrollTop = box.scrollHeight;
@@ -1220,9 +1225,9 @@ initClient();
     baseSendText = sendText;
     if (typeof baseSendText === "function") {
       sendText = async function(...args) {
-        const wasGroup = !!activeGroup;
+        const groupId = activeGroup?.conversation_id, accountId = user?.id;
         const result = await baseSendText.apply(this, args);
-        if (wasGroup) loadMyGroups();
+        if (result && groupId && user?.id === accountId) loadMyGroups();
         return result;
       };
     }
@@ -1347,5 +1352,146 @@ initClient();
 })();
 
 </script>
+<style id="rgnoon-session-tools-style">
+.thread-search-panel{display:none;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--paper)}
+.message-row[hidden]{display:none!important}
+.thread-search-panel.open{display:flex}.thread-search-panel input{min-width:0;flex:1;height:38px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:0 11px}
+.thread-search-panel small{white-space:nowrap;color:var(--muted);font-size:10px}.thread-search-toggle{padding:7px 9px!important;width:auto!important;min-width:48px;font-size:11px!important}
+.local-compose-meta{display:flex;flex:1 0 100%;justify-content:space-between;align-items:center;gap:8px;padding:0 3px;color:var(--muted);font-size:10px;line-height:1.5}.local-compose-meta button{border:0;background:none;color:var(--brand);font-size:10px;padding:2px 5px}.local-compose-meta button[hidden]{display:none}
+body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-color:var(--line)}
+</style>
+<script>
+/* Local conversation utilities: search only rendered messages; draft state stays in memory. */
+(() => {
+  "use strict";
+  const $x = id => document.getElementById(id);
+  const workspace = $x("workspace"), messageHead = document.querySelector("#messagePanel .message-head");
+  const input = $x("messageInput"), messages = $x("messages"), composer = $x("composer");
+  if (!workspace || !messageHead || !input || !messages || !composer) return;
+
+  const tool = document.createElement("button");
+  tool.type = "button"; tool.className = "circle-btn thread-search-toggle";
+  tool.textContent = "بحث / Search"; tool.setAttribute("aria-label", "بحث في الرسائل المحملة / Search loaded messages");
+  tool.title = "يبحث في الرسائل المحملة حاليًا فقط، دون طلبات إضافية للخادم.";
+  messageHead.querySelector(".message-tools")?.prepend(tool);
+
+  const panel = document.createElement("div"); panel.className = "thread-search-panel"; panel.id = "threadSearchPanel";
+  const search = document.createElement("input"); search.type = "search"; search.id = "threadSearchInput";
+  search.placeholder = "ابحث في الرسائل المحملة / Search loaded messages"; search.autocomplete = "off";
+  search.setAttribute("aria-label", search.placeholder);
+  const count = document.createElement("small"); count.id = "threadSearchCount"; count.textContent = "";
+  const close = document.createElement("button"); close.type = "button"; close.className = "soft-btn"; close.textContent = "إغلاق / Close";
+  panel.append(search, count, close); messageHead.after(panel);
+
+  function filterLoadedMessages() {
+    const term = search.value.trim().toLocaleLowerCase();
+    const rows = [...messages.querySelectorAll(".message-row")];
+    let hits = 0;
+    rows.forEach(row => {
+      const match = !term || (row.querySelector(".message-bubble")?.textContent || "").toLocaleLowerCase().includes(term);
+      row.hidden = !match; if (match) hits++;
+    });
+    count.textContent = document.documentElement.lang === "en"
+      ? `${hits} of ${rows.length} loaded` : `${hits} من ${rows.length} رسالة محمّلة`;
+  }
+  tool.onclick = () => {
+    const opened = panel.classList.toggle("open");
+    tool.setAttribute("aria-expanded", String(opened));
+    if (opened) { filterLoadedMessages(); search.focus(); }
+    else { search.value = ""; filterLoadedMessages(); }
+  };
+  search.addEventListener("input", filterLoadedMessages);
+  search.addEventListener("keydown", event => { if (event.key === "Escape") { search.value = ""; filterLoadedMessages(); panel.classList.remove("open"); tool.setAttribute("aria-expanded", "false"); tool.focus(); } });
+  close.onclick = () => { search.value = ""; filterLoadedMessages(); panel.classList.remove("open"); tool.setAttribute("aria-expanded", "false"); };
+  const searchObserver = new MutationObserver(() => { if (panel.classList.contains("open")) filterLoadedMessages(); });
+  searchObserver.observe(messages, {childList:true, subtree:true});
+
+  const draftMeta = document.createElement("div"); draftMeta.className = "local-compose-meta"; draftMeta.id = "localDraftMeta";
+  const draftStatus = document.createElement("span"); draftStatus.id = "localDraftStatus";
+  const clearDraft = document.createElement("button"); clearDraft.type = "button"; clearDraft.textContent = "مسح المسودة / Clear draft"; clearDraft.hidden = true;
+  draftMeta.append(draftStatus, clearDraft); composer.append(draftMeta);
+
+  const drafts = new Map(); // Deliberately memory-only; never write message text to localStorage.
+  const draftSessions = new Map();
+  let draftKey = "";
+  const keyForActive = () => (typeof user !== "undefined" && user?.id && typeof activeConversation !== "undefined" && activeConversation?.id)
+    ? `${user.id}:${activeConversation.id}` : "";
+  function presentDraft() {
+    const value = input.value || "", has = value.length > 0;
+    const en = document.documentElement.lang === "en";
+    draftStatus.textContent = has ? `${en ? "Session-only draft" : "مسودة لهذه الجلسة فقط"} · ${value.length}/3000` : `${en ? "No draft saved" : "لا توجد مسودة محفوظة"} · 0/3000`;
+    clearDraft.hidden = !has;
+  }
+  function stashDraft() {
+    if (!draftKey) return;
+    if (input.value) { drafts.set(draftKey, input.value); draftSessions.set(draftKey, sessionGeneration); } else { drafts.delete(draftKey); draftSessions.delete(draftKey); }
+    presentDraft();
+  }
+  function switchDraftToActive() {
+    stashDraft();
+    const next = keyForActive();
+    draftKey = next;
+    input.value = next ? (drafts.get(next) || "") : "";
+    presentDraft();
+    if (panel.classList.contains("open")) { search.value = ""; filterLoadedMessages(); }
+  }
+  function restoreForActiveConversation() {
+    draftKey = keyForActive();
+    input.value = draftKey ? (drafts.get(draftKey) || "") : "";
+    presentDraft();
+    if (panel.classList.contains("open")) { search.value = ""; filterLoadedMessages(); }
+  }
+  input.addEventListener("input", stashDraft);
+  clearDraft.onclick = () => { input.value = ""; stashDraft(); input.focus(); };
+  presentDraft();
+
+  if (typeof selectConversation === "function") {
+    const originalSelectConversation = selectConversation;
+    selectConversation = function(...args) {
+      stashDraft();
+      const pending = originalSelectConversation.apply(this, args);
+      switchDraftToActive();
+      return pending;
+    };
+  }
+  // The group opener is private to its IIFE and invokes this at activation.
+  window.RGNOONDrafts = {
+    switchToActive: switchDraftToActive,
+    capture(key, sentText, sessionToken) {
+      if (!key || sessionToken !== sessionGeneration || drafts.get(key) !== sentText || draftSessions.get(key) !== sessionToken) return null;
+      return { sessionToken };
+    },
+    messageSent(key, sentText, sessionToken, draftToken) {
+      const sameSendDraft = draftToken && draftToken.sessionToken === sessionToken && sessionToken === sessionGeneration && draftSessions.get(key) === sessionToken;
+      if (sameSendDraft && drafts.get(key) === sentText) { drafts.delete(key); draftSessions.delete(key); }
+      if (draftKey === key) presentDraft();
+    }
+  };
+  if (typeof subscribeMessages === "function") {
+    const originalSubscribeMessages = subscribeMessages;
+    subscribeMessages = function(...args) {
+      const result = originalSubscribeMessages.apply(this, args);
+      if (typeof activeConversation !== "undefined" && activeConversation?.kind === "group") restoreForActiveConversation();
+      return result;
+    };
+  }
+  // The original click handler captured the pre-wrapper function value. Resolve
+  // the current binding at click time so draft cleanup (and group handling) runs.
+  const sendButton = $x("sendMessage");
+  if (sendButton) sendButton.onclick = () => sendText();
+  if (typeof resetConversationView === "function") {
+    const originalResetConversationView = resetConversationView;
+    resetConversationView = function(...args) {
+      drafts.clear(); draftSessions.clear(); draftKey = "";
+      search.value = ""; panel.classList.remove("open"); tool.setAttribute("aria-expanded", "false");
+      messages.querySelectorAll(".message-row").forEach(row => { row.hidden = false; });
+      count.textContent = "";
+      const result = originalResetConversationView.apply(this, args);
+      presentDraft(); return result;
+    };
+  }
+})();
+</script>
+
 </body>
 </html>
