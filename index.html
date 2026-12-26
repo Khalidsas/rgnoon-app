@@ -1572,7 +1572,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 </script>
 
 <style id="feature20-styles">
-.feature20-toolbar{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(130px,1fr));gap:8px;align-items:end;margin-top:13px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.feature20-toolbar{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(4,minmax(120px,1fr));gap:8px;align-items:end;margin-top:13px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .feature20-search-label{display:grid;gap:5px;font-size:11px;color:var(--muted)}
 .feature20-toolbar input,.feature20-toolbar select{width:100%;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:var(--paper);color:var(--ink);font:inherit;font-size:12px}
 .feature20-toolbar .soft-btn{min-height:40px;padding:7px 10px;font-size:11px}
@@ -1582,7 +1582,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 .social-post-footer select,.social-circle-select{max-width:100%;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px}
 .circle-scope-note{display:block;color:var(--muted);padding:8px 4px;line-height:1.5}
 .social-post[hidden]{display:none!important}
-@media(max-width:680px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
+@media(max-width:860px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
 </style><script>
 /* RGNOON Feature 20 candidate: isolated client-side helpers only. */
 (() => {
@@ -1592,11 +1592,13 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   const label = (ar, en) => langIsEn() ? en : ar;
   const savedKey = accountId => `rgnoon.savedPostIds.${encodeURIComponent(accountId)}`;
   const savedCategoryKey = accountId => `rgnoon.savedPostCategories.${encodeURIComponent(accountId)}`;
+  const postGoalKey = accountId => `rgnoon.postGoals.${encodeURIComponent(accountId)}`;
   const savedCategories = [["learn", "تعلم سريع / Quick learning"], ["tool", "أداة مفيدة / Useful tool"], ["later", "قراءة لاحقًا / Read later"]];
+  const postGoals = [["discussion", "نقاشات / Discussions"], ["project", "مشاريع وأدوات / Projects & tools"]];
   const postDrafts = new Map(); // memory-only; never persisted
   let currentDraftOwner = null;
   let savedIds = new Set();
-  let feedSearch = "", feedFilter = "all", feedOrder = "newest", savedOnly = false, savedCategoryFilter = "all";
+  let feedSearch = "", feedFilter = "all", feedGoal = "all", feedOrder = "newest", savedOnly = false, savedCategoryFilter = "all";
   let followedIds = null, followedOwner = null, loadingFollowed = false, publishBusy = false;
 
   function readSavedIds(accountId) {
@@ -1627,6 +1629,28 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     if (!accountId) return;
     try { localStorage.setItem(savedCategoryKey(accountId), JSON.stringify(categories)); }
     catch { if (typeof toast === "function") toast(label("تعذر حفظ التصنيف على هذا الجهاز.", "Could not save the category on this device.")); }
+  }
+  function readPostGoals(accountId) {
+    const result = Object.create(null);
+    if (!accountId) return result;
+    try {
+      const value = JSON.parse(localStorage.getItem(postGoalKey(accountId)) || "{}");
+      if (!value || Array.isArray(value) || typeof value !== "object") return result;
+      for (const [id, goal] of Object.entries(value)) {
+        if (id.length < 160 && postGoals.some(([name]) => name === goal)) result[id] = goal;
+      }
+    } catch {}
+    return result;
+  }
+  function writePostGoals(accountId, goals) {
+    if (!accountId) return;
+    try { localStorage.setItem(postGoalKey(accountId), JSON.stringify(goals)); }
+    catch { if (typeof toast === "function") toast(label("تعذر حفظ التصنيف على هذا الجهاز.", "Could not save the category on this device.")); }
+  }
+  function addPostGoalOptions(select, includeAll = false) {
+    const first = document.createElement("option"); first.value = includeAll ? "all" : "";
+    first.textContent = includeAll ? "كل الأهداف / All goals" : "بدون تصنيف / No tag"; select.append(first);
+    for (const [value, text] of postGoals) { const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option); }
   }
   function addCategoryOptions(select, includeAll = false) {
     if (includeAll) { const option = document.createElement("option"); option.value = "all"; option.textContent = "كل المحفوظات / All saved"; select.append(option); }
@@ -1670,12 +1694,13 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     searchLabel.append(search);
     const filter = document.createElement("select"); filter.id = "feature20FeedFilter"; filter.setAttribute("aria-label", label("مرشح المنشورات", "Post filter"));
     [["all", "الكل / All"], ["close", "المقربون محليًا / Close on this device"], ["following", "المتابَعون / Following"], ["mine", "منشوراتي / Mine"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; filter.append(option); });
+    const goal = document.createElement("select"); goal.id = "feature20FeedGoal"; goal.setAttribute("aria-label", label("هدف الجلسة", "Session goal")); addPostGoalOptions(goal, true);
     const order = document.createElement("select"); order.id = "feature20FeedOrder"; order.setAttribute("aria-label", label("ترتيب المنشورات المحمّلة", "Order loaded posts"));
     [["newest", "الأحدث / Newest"], ["oldest", "الأقدم / Oldest"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; order.append(option); });
     const saved = document.createElement("button"); saved.type = "button"; saved.id = "feature20SavedOnly"; saved.className = "soft-btn";
     const categories = document.createElement("select"); categories.id = "feature20SavedCategory"; categories.setAttribute("aria-label", label("تصنيف المحفوظات على هذا الجهاز", "Saved category on this device")); addCategoryOptions(categories, true); categories.hidden = !savedOnly;
     const status = document.createElement("small"); status.id = "feature20FeedScope"; status.setAttribute("aria-live", "polite");
-    toolbar.append(searchLabel, filter, order, saved, categories, status);
+    toolbar.append(searchLabel, filter, goal, order, saved, categories, status);
     composer.append(toolbar);
     search.addEventListener("input", () => { feedSearch = search.value; applyFeedView(); });
     filter.addEventListener("change", async () => {
@@ -1684,6 +1709,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       if (feedFilter === "following") await loadFollowedIds();
       applyFeedView();
     });
+    goal.addEventListener("change", () => { feedGoal = goal.value; applyFeedView(); });
     order.addEventListener("change", () => { feedOrder = order.value; applyFeedView(); });
     saved.addEventListener("click", () => { savedOnly = !savedOnly; savedCategoryFilter = "all"; categories.value = "all"; categories.hidden = !savedOnly; updateSavedModeButton(); savedIds=readSavedIds(user?.id); loadFeed(); });
     categories.addEventListener("change", () => { savedCategoryFilter = categories.value; applyFeedView(); });
@@ -1724,6 +1750,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     });
     const term = feedSearch.trim().toLocaleLowerCase();
     const categoryMap = readSavedCategories(user?.id);
+    const postGoalMap = readPostGoals(user?.id);
     const localCircles = typeof socialReadCircles === "function" ? socialReadCircles(user?.id) : Object.create(null);
     let shown = 0;
     for (const card of cards) {
@@ -1732,9 +1759,10 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       const authorText = card.querySelector(".social-post-author")?.textContent || "";
       const matchesSearch = !term || `${body} ${authorText}`.toLocaleLowerCase().includes(term);
       const matchesFilter = feedFilter === "all" || (feedFilter === "mine" ? author === user?.id : feedFilter === "close" ? localCircles[author] === "close" : feedFilter === "following" && followedIds?.has(author));
+      const matchesGoal = feedGoal === "all" || postGoalMap[id] === feedGoal;
       const matchesSaved = !savedOnly || savedIds.has(id);
       const matchesCategory = !savedOnly || savedCategoryFilter === "all" || (categoryMap[id] || "later") === savedCategoryFilter;
-      card.hidden = !(matchesSearch && matchesFilter && matchesSaved && matchesCategory);
+      card.hidden = !(matchesSearch && matchesFilter && matchesGoal && matchesSaved && matchesCategory);
       if (!card.hidden) shown++;
       let save = card.querySelector("[data-feature20-save]");
       if (!save) {
@@ -1748,15 +1776,18 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
         copy.addEventListener("click", () => copyWithNotice(card.querySelector(".social-post-body")?.textContent || ""));
         const category = document.createElement("select"); category.dataset.feature20Category = "true"; category.setAttribute("aria-label", label("تصنيف المنشور المحفوظ على هذا الجهاز", "Saved post category on this device")); addCategoryOptions(category);
         category.addEventListener("change", () => { const postId = card.dataset.postId; if (!user?.id || !postId || !savedIds.has(postId)) return; const categories = readSavedCategories(user.id); categories[postId] = category.value; writeSavedCategories(user.id, categories); applyFeedView(); });
-        const footer = card.querySelector(".social-post-footer"); footer?.prepend(save, category, copy);
+        const goalTag = document.createElement("select"); goalTag.className = "social-circle-select"; goalTag.dataset.feature20GoalTag = "true"; goalTag.setAttribute("aria-label", label("تصنيف الموضوع محليًا لهذا الجهاز", "Tag topic locally on this device")); addPostGoalOptions(goalTag);
+        goalTag.addEventListener("change", () => { const postId = card.dataset.postId; if (!user?.id || !postId) return; const goals = readPostGoals(user.id); if (goalTag.value) goals[postId] = goalTag.value; else delete goals[postId]; writePostGoals(user.id, goals); applyFeedView(); });
+        const footer = card.querySelector(".social-post-footer"); footer?.prepend(save, category, goalTag, copy);
       }
       updateSaveLabel(save, id);
       const category = card.querySelector("[data-feature20-category]"); if (category) { category.hidden = !savedIds.has(id); category.value = categoryMap[id] || "later"; }
+      const goalTag = card.querySelector("[data-feature20-goal-tag]"); if (goalTag) goalTag.value = postGoalMap[id] || "";
       const copy = card.querySelector("[data-feature20-copy-post]"); if (copy) copy.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص");
       list.append(card);
     }
     const scope = byId("feature20FeedScope");
-    if (scope) scope.textContent = `${shown} ${label("من المنشورات المحمّلة المعروضة", "of currently loaded posts shown")}; ${label("البحث لا يتجاوز هذه المنشورات.", "search does not go beyond these loaded posts.")}`;
+    if (scope) scope.textContent = `${shown} ${label("من المنشورات المحمّلة المعروضة", "of currently loaded posts shown")}; ${label("البحث لا يتجاوز هذه المنشورات.", "search does not go beyond these loaded posts.")} ${label("تصنيف الموضوع يدوي ومحلي على هذا الجهاز.", "Topic tags are manual and saved on this device only.")}`;
   }
   function updateSaveLabel(button, id) {
     if (!button) return;
