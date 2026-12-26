@@ -554,6 +554,18 @@ body[data-theme="dark"] select:focus-visible {
       </select>
       <small>اختر الخط الأنسب لسهولة القراءة.</small>
     </div>
+    <div class="social-preferences__field">
+      <label for="sessionTimerMinutes">مؤقت جلسة اختياري</label>
+      <select id="sessionTimerMinutes" name="sessionTimerMinutes" autocomplete="off">
+        <option value="15">15 دقيقة</option>
+        <option value="25">25 دقيقة</option>
+        <option value="45">45 دقيقة</option>
+        <option value="60">60 دقيقة</option>
+      </select>
+      <button class="soft-btn" id="sessionTimerToggle" type="button" aria-pressed="false">ابدأ المؤقت</button>
+      <small id="sessionTimerStatus" aria-live="off">المؤقت متوقف.</small>
+      <small>اختر مدة؛ يظهر تنبيه هادئ عند الانتهاء ولا يتوقف التطبيق.</small>
+    </div>
   </div>
 </section>
 <div class="privacy-banner"><span>مرفقات الرسائل غير متاحة بعد. محادثات المجموعات تظهر لأعضائها.</span></div><button class="soft-btn" id="signoutBtn">تسجيل الخروج</button></div></section>
@@ -2141,6 +2153,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     "إعدادات التطبيق":"App settings","فاتح / Light":"Light","داكن / Dark":"Dark","أخضر هادئ / Calm green":"Calm green",
     "أزرق محيطي / Ocean blue":"Ocean blue","وردي هادئ / Rose":"Soft rose","حسب الجهاز / System":"Use device setting",
     "العربية / Arabic":"Arabic / العربية","English / الإنجليزية":"English","النظام / System":"System","طاهوما / Tahoma":"Tahoma","نسخ / Naskh":"Naskh",
+    "مؤقت جلسة اختياري":"Optional session timer","15 دقيقة":"15 minutes","25 دقيقة":"25 minutes","45 دقيقة":"45 minutes","60 دقيقة":"60 minutes","ابدأ المؤقت":"Start timer","إلغاء المؤقت":"Cancel timer","المؤقت متوقف.":"Timer is off.","تم إلغاء المؤقت.":"Timer cancelled.","انتهى وقت الجلسة.":"Session time is up.","اختر مدة؛ يظهر تنبيه هادئ عند الانتهاء ولا يتوقف التطبيق.":"Choose a duration; a quiet alert appears at the end and the app stays open.",
     "المطور: خالد السلطان — khalidsayf058@gmail.com":"Developer: Khalid Al-Sultan — khalidsayf058@gmail.com","بحث محلي في المعروض فقط":"Local search · shown posts only","بحث / Search":"Search","Saved only / المحفوظات فقط":"Saved only","المحفوظات فقط / Saved only":"Saved only","عرض الكل / All posts":"All posts","All posts / عرض الكل":"All posts","نسخ النص / Copy text":"Copy text","Copy text / نسخ النص":"Copy text","حفظ محلي / Save locally":"Save locally","Save locally / حفظ محلي":"Save locally","إزالة الحفظ / Unsave":"Unsave","Unsave / إزالة الحفظ":"Unsave","الرئيسية":"Home","الرئيسية　/　المحادثات":"Home　/　Chats","الرئيسية　/　الأصدقاء":"Home　/　Friends","الرئيسية　/　المجموعات":"Home　/　Groups","الرئيسية　/　ملفي الشخصي":"Home　/　My profile","الرئيسية　/　الإعدادات":"Home　/　Settings","RGNOON — تواصل أقرب":"RGNOON — A closer connection"
   };
   const enToAr = Object.fromEntries(Object.entries(arToEn).map(([ar,en])=>[en,ar]));
@@ -2445,5 +2458,80 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 	  }
 	  void boot()
 	})();
-</script></body>
+</script>
+<script id="rgnoon-local-session-timer">
+(() => {
+  const minutesSelect = document.getElementById("sessionTimerMinutes");
+  const toggle = document.getElementById("sessionTimerToggle");
+  const status = document.getElementById("sessionTimerStatus");
+  if (!minutesSelect || !toggle || !status) return;
+  const key = "rgnoon.sessionTimerEndsAt";
+  const words = {
+    ar: {start:"ابدأ المؤقت", cancel:"إلغاء المؤقت", off:"المؤقت متوقف.", cancelled:"تم إلغاء المؤقت.", expired:"انتهى وقت الجلسة.", left:"الوقت المتبقي"},
+    en: {start:"Start timer", cancel:"Cancel timer", off:"Timer is off.", cancelled:"Timer cancelled.", expired:"Session time is up.", left:"Time left"}
+  };
+  const locale = () => document.getElementById("socialLanguage")?.value === "en" ? "en" : "ar";
+  const copy = () => words[locale()];
+  let endAt = 0, interval = null;
+  function readEnd() {
+    try { const saved = Number(sessionStorage.getItem(key)); if (Number.isFinite(saved) && saved > 0) endAt = saved; }
+    catch (_) {}
+    return endAt;
+  }
+  function writeEnd(value) {
+    endAt = value;
+    try { if (value) sessionStorage.setItem(key, String(value)); else sessionStorage.removeItem(key); }
+    catch (_) {}
+  }
+  function clearIntervalIfNeeded() { if (interval) clearInterval(interval); interval = null; }
+  function renderIdle(message) {
+    const c = copy();
+    minutesSelect.disabled = false;
+    toggle.textContent = c.start;
+    toggle.setAttribute("aria-pressed", "false");
+    status.textContent = message || c.off;
+  }
+  function tick() {
+    const end = readEnd();
+    if (!end) { clearIntervalIfNeeded(); renderIdle(); return; }
+    const remaining = end - Date.now();
+    if (remaining <= 0) {
+      if (document.hidden) return;
+      writeEnd(0);
+      clearIntervalIfNeeded();
+      const c = copy();
+      renderIdle(c.expired);
+      if (typeof toast === "function") toast(c.expired);
+      return;
+    }
+    const seconds = Math.ceil(remaining / 1000);
+    const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
+    const ss = String(seconds % 60).padStart(2, "0");
+    minutesSelect.disabled = true;
+    toggle.textContent = copy().cancel;
+    toggle.setAttribute("aria-pressed", "true");
+    status.textContent = `${copy().left}: ${mm}:${ss}`;
+  }
+  toggle.addEventListener("click", () => {
+    if (readEnd() > Date.now()) {
+      writeEnd(0);
+      clearIntervalIfNeeded();
+      renderIdle(copy().cancelled);
+      return;
+    }
+    const minutes = Number(minutesSelect.value);
+    if (![15, 25, 45, 60].includes(minutes)) return;
+    writeEnd(Date.now() + minutes * 60_000);
+    tick();
+    interval = setInterval(tick, 1000);
+  });
+  document.getElementById("socialLanguage")?.addEventListener("change", () => {
+    if (readEnd()) tick(); else renderIdle();
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && readEnd()) tick(); });
+  if (readEnd()) { tick(); if (readEnd()) interval = setInterval(tick, 1000); }
+  else { writeEnd(0); renderIdle(); }
+})();
+</script>
+</body>
 </html>
