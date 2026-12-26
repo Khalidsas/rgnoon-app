@@ -589,7 +589,7 @@ function setStatus(text,ok=false){$("connectionText").textContent=text;$("connec
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
 function emptyHTML(title,desc=""){const d=document.createElement("div");d.className="empty";const inner=document.createElement("div"),b=document.createElement("b"),p=document.createElement("p");b.textContent=title;p.textContent=desc;inner.append(b);if(desc)inner.append(p);d.append(inner);return d}
 function requireClient(){if(!sb){toast("الاتصال غير مهيأ: استبدل placeholders بعنوان Supabase ورمز anon.");return false}if(!user){open("authOverlay");toast("سجّل الدخول للمتابعة.");return false}return true}
-function initClient(){if(!window.supabase?.createClient){setStatus("تعذر تحميل Supabase JS v2");toast("لم يتم تحميل مكتبة Supabase؛ لم تُنفذ أي ميزة متصلة.");return}if(SUPABASE_URL.startsWith("__")||SUPABASE_ANON_KEY.startsWith("__")){setStatus("يلزم إعداد الاتصال");return}try{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});setStatus("جاري الاتصال…");sb.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY")showPasswordRecovery();user=session?.user||null;setTimeout(()=>onSession(),0)});sb.auth.getSession().then(({data,error})=>{if(error)throw error;user=data.session?.user||null;onSession()}).catch(e=>{setStatus("تعذر الاتصال");toast(`تعذر التحقق من الجلسة: ${e.message}`)})}catch(e){setStatus("إعداد غير صالح");toast(`تعذر تهيئة Supabase: ${e.message}`)}}
+function initClient(){if(!window.supabase?.createClient){setStatus("تعذر تحميل Supabase JS v2");toast("لم يتم تحميل مكتبة Supabase؛ لم تُنفذ أي ميزة متصلة.");return}if(SUPABASE_URL.startsWith("__")||SUPABASE_ANON_KEY.startsWith("__")){setStatus("يلزم إعداد الاتصال");return}try{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});setStatus("جاري الاتصال…");let authEventVersion=0;sb.auth.onAuthStateChange((event,session)=>{authEventVersion++;if(event==="PASSWORD_RECOVERY")showPasswordRecovery();const incomingId=session?.user?.id||null;if((user?.id||null)!==incomingId)clearSocialSessionViews();user=session?.user||null;setTimeout(()=>onSession(),0)});const initialAuthEventVersion=authEventVersion;sb.auth.getSession().then(({data,error})=>{if(error)throw error;if(authEventVersion!==initialAuthEventVersion)return;user=data.session?.user||null;onSession()}).catch(e=>{setStatus("تعذر الاتصال");toast(`تعذر التحقق من الجلسة: ${e.message}`)})}catch(e){setStatus("إعداد غير صالح");toast(`تعذر تهيئة Supabase: ${e.message}`)}}
 function resetConversationView(){conversationViewToken++;activeConversation=null;stopRealtime();$("workspace").classList.remove("chat-open");$("composer").style.display="none";$("messageInput").value="";$("messages").replaceChildren(emptyHTML("اختر محادثة","ستظهر رسائلك عند اختيار محادثة."));$("peerName").textContent="مرحبًا بك في RGNOON";$("peerSubtitle").textContent="اختر محادثة لبدء المراسلة";const av=$("peerAvatar");av.replaceChildren();av.textContent="RS"}
 let sessionSyncToken=0;
 async function onSession(){const syncToken=++sessionSyncToken,nextId=user?.id||null;if(previousUserId!==nextId){sessionGeneration++;resetConversationView();previousUserId=nextId;profile=null;$("headerAvatar").replaceChildren();$("headerAvatar").textContent="؟";$("conversationList").replaceChildren(emptyHTML("جارٍ تحميل المحادثات"));$("peopleList").replaceChildren(emptyHTML("سجّل الدخول لعرض الأشخاص"));$("storiesList").replaceChildren();$("storiesList").append($("addStory"))}const activeSessionGeneration=sessionGeneration;if(recoveryMode){setStatus("جلسة استعادة كلمة المرور",true);open("authOverlay");return}if(nextId){close("authOverlay");setStatus("متصل بحسابك",true);await loadProfile();if(syncToken!==sessionSyncToken||activeSessionGeneration!==sessionGeneration||user?.id!==nextId)return;await Promise.allSettled([loadConversations(),loadStories(),loadAnnouncement()]);if(syncToken!==sessionSyncToken||activeSessionGeneration!==sessionGeneration||user?.id!==nextId)return;if(screen==="people")loadPeople($("searchPeople").value)}else{profile=null;setStatus(sb?"غير مسجل الدخول":"يلزم إعداد الاتصال");$("conversationList").replaceChildren(emptyHTML("سجّل الدخول لعرض محادثاتك","ستظهر المحادثات الحقيقية المرتبطة بحسابك."));$("peopleList").replaceChildren(emptyHTML("سجّل الدخول لعرض الأشخاص"));$("storiesList").replaceChildren();$("storiesList").append($("addStory"));$("composer").style.display="none"}}
@@ -610,8 +610,17 @@ function subscribeMessages(id){stopRealtime();realtimeChannel=sb.channel(`messag
 async function sendText(){if(sendingMessage)return false;if(!requireClient()||!activeConversation)return false;const conversationId=activeConversation.id,accountId=user.id,sessionToken=sessionGeneration,raw=$("messageInput").value,body=raw.trim();if(!body)return false;if(body.length>3000){toast("الرسالة أطول من الحد المسموح (3000 حرفًا).");return false}const draftKey=`${accountId}:${conversationId}`,draftToken=window.RGNOONDrafts?.capture(draftKey,raw,sessionToken);sendingMessage=true;$("sendMessage").disabled=true;try{const {data,error}=await sb.from("messages").insert({conversation_id:conversationId,sender_id:accountId,body}).select("id,conversation_id,sender_id,body,created_at").single();if(error){if(user?.id===accountId&&sessionToken===sessionGeneration)toast(`لم تُرسل الرسالة: ${error.message}`);return false}window.RGNOONDrafts?.messageSent(draftKey,raw,sessionToken,draftToken);if(sessionToken===sessionGeneration&&user?.id===accountId&&activeConversation?.id===conversationId){if($("messageInput").value===raw)$("messageInput").value="";renderMessage(data)}if(sessionToken===sessionGeneration&&user?.id===accountId)loadConversations();return true}catch(error){if(user?.id===accountId&&sessionToken===sessionGeneration)toast(`لم تُرسل الرسالة: ${error?.message||"خطأ غير متوقع"}`);return false}finally{sendingMessage=false;$("sendMessage").disabled=false}}
 async function loadPeople(term="",target="peopleList"){const list=$(target);list.replaceChildren();if(!requireClient())return;const qv=term.trim();if(qv.length<2){list.append(emptyHTML("اكتب حرفين على الأقل للبحث","سيُبحث في الحسابات الحقيقية فقط."));return}const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").neq("id",user.id).ilike("username",`${qv.replace(/[%_]/g,"\\$&")}%`).order("username").limit(25);if(error){list.append(emptyHTML("تعذر البحث عن المستخدمين",error.message));return}peopleCache=data||[];if(!peopleCache.length){list.append(emptyHTML("لا توجد نتائج","لم نعثر على حساب يطابق البحث."));return}for(const p of peopleCache){const row=document.createElement("div");row.className="conversation";row.append(await avatarEl(p));const copy=document.createElement("span");copy.className="conv-copy";const b=document.createElement("b");b.textContent=p.display_name||p.username;const s=document.createElement("span");s.textContent=`@${p.username}`;copy.append(b,s);const btn=document.createElement("button");btn.className="soft-btn";btn.textContent="مراسلة";btn.onclick=()=>startDirect(p);row.append(copy,btn);list.append(row)}}
 async function startDirect(p){if(!requireClient())return;const {data,error}=await sb.rpc("find_or_create_direct_conversation",{target_user_id:p.id});if(error){toast(`لم تُفتح المحادثة. قد يكون الحظر أو إعداد RPC/RLS مانعًا: ${error.message}`);return}const id=typeof data==="string"?data:data?.id;if(!id){toast("لم تُنشأ المحادثة: استجابة RPC غير متوقعة.");return}close("userOverlay");await loadConversations();await selectConversation({id,kind:"direct"},p);showScreen("messages")}
-async function loadStories(){if(!user||!sb)return;const list=$("storiesList");list.replaceChildren();const add=document.createElement("button");add.className="story add";add.id="addStory";add.innerHTML='<span class="story-ring"><span class="story-inner">＋</span></span><span class="story-name">قصتك</span>';add.onclick=openStoryUpload;list.append(add);const {data,error}=await sb.from("stories").select("id,user_id,media_path,media_type,caption,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(60);if(error){const note=document.createElement("small");note.textContent=`تعذر تحميل القصص: ${error.message}`;list.append(note);return}storiesCache=data||[];if(!storiesCache.length){const note=document.createElement("small");note.textContent="لا توجد قصص نشطة.";list.append(note);return}const pids=[...new Set(storiesCache.map(s=>s.user_id))];const {data:ps}=await sb.from("profiles").select("id,username,display_name,avatar_path").in("id",pids);for(const st of storiesCache){const p=(ps||[]).find(x=>x.id===st.user_id);if(!p)continue;const btn=document.createElement("button");btn.className="story";const ring=document.createElement("span");ring.className="story-ring";const inn=document.createElement("span");inn.className="story-inner";try{const url=await signed(st.media_path,3600);if(st.media_type==="video"){const vid=document.createElement("video");vid.src=url;inn.append(vid)}else{const img=document.createElement("img");img.src=url;img.alt="";inn.append(img)}}catch{}ring.append(inn);const name=document.createElement("span");name.className="story-name";name.textContent=p.display_name||p.username;btn.append(ring,name);btn.onclick=()=>viewStory(st,p);list.append(btn)}}
-async function viewStory(st,p){try{const url=await signed(st.media_path,900);const box=$("storyMedia");box.replaceChildren();let media;if(st.media_type==="video"){media=document.createElement("video");media.controls=true;media.autoplay=true;media.playsInline=true}else{media=document.createElement("img");media.alt="قصة"}media.src=url;box.append(media);$("storyCaptionView").textContent=`${p.display_name||p.username}${st.caption?" — "+st.caption:""}`;open("storyViewerOverlay")}catch(e){toast(`تعذر عرض القصة: ${e.message}`)}}
+async function loadStories(){
+  const list=$("storiesList"),session=socialCaptureSession(),token=++socialStoriesRequestToken;if(!list)return;const current=()=>token===socialStoriesRequestToken&&socialSessionIsCurrent(session);list.replaceChildren();if(!current()){storiesCache=[];return}
+  const add=document.createElement("button");add.className="story add";add.id="addStory";add.innerHTML='<span class="story-ring"><span class="story-inner">＋</span></span><span class="story-name">قصتك</span>';add.onclick=openStoryUpload;list.append(add);
+  const {data,error}=await session.client.from("stories").select("id,user_id,media_path,media_type,caption,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(60);if(!current())return;
+  if(error){const note=document.createElement("small");note.textContent=`تعذر تحميل القصص: ${error.message}`;list.append(note);return}const stories=data||[];storiesCache=stories;if(!stories.length){const note=document.createElement("small");note.textContent="لا توجد قصص نشطة.";list.append(note);return}
+  const pids=[...new Set(stories.map(st=>st.user_id))];const {data:ps}=await session.client.from("profiles").select("id,username,display_name,avatar_path").in("id",pids);if(!current())return;
+  for(const st of stories){const p=(ps||[]).find(x=>x.id===st.user_id);if(!p)continue;const btn=document.createElement("button");btn.className="story";const ring=document.createElement("span");ring.className="story-ring";const inn=document.createElement("span");inn.className="story-inner";try{const url=await signed(st.media_path,3600);if(!current())return;if(st.media_type==="video"){const vid=document.createElement("video");vid.src=url;inn.append(vid)}else{const img=document.createElement("img");img.src=url;img.alt="";inn.append(img)}}catch{}if(!current())return;ring.append(inn);const name=document.createElement("span");name.className="story-name";name.textContent=p.display_name||p.username;btn.append(ring,name);btn.onclick=()=>viewStory(st,p);list.append(btn)}
+}
+async function viewStory(st,p){const session=socialCaptureSession();if(!socialSessionIsCurrent(session))return;try{const url=await signed(st.media_path,900);if(!socialSessionIsCurrent(session))return;const box=$("storyMedia");box.replaceChildren();let media;if(st.media_type==="video"){media=document.createElement("video");media.controls=true;media.autoplay=true;media.playsInline=true}else{media=document.createElement("img");media.alt="قصة"}media.src=url;box.append(media);$("storyCaptionView").textContent=`${p.display_name||p.username}${st.caption?" — "+st.caption:""}`;open("storyViewerOverlay")}catch(e){if(socialSessionIsCurrent(session))toast(`تعذر عرض القصة: ${e.message}`)}}
+
+async function publishStory(){if(!requireClient())return;const f=$("storyFile").files?.[0];if(!f){toast("اختر صورة أو فيديو أولًا.");return}let type;try{type=await validateStoryFile(f)}catch(e){toast(e.message);return}const path=`stories/${user.id}/${crypto.randomUUID()}.${type==="image"?(f.type.split("/")[1]==="jpeg"?"jpg":f.type.split("/")[1]):(f.type==="video/quicktime"?"mov":f.type.split("/")[1])}`;const pr=$("storyProgress");pr.style.display="block";pr.querySelector("i").style.width="35%";const up=await sb.storage.from("rgnoon-media").upload(path,f,{contentType:f.type,upsert:false});if(up.error){pr.style.display="none";toast(`لم تُرفع القصة: ${up.error.message}`);return}pr.querySelector("i").style.width="75%";const {error}=await sb.from("stories").insert({user_id:user.id,media_path:path,media_type:type,caption:$("storyCaption").value.trim(),expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});if(error){await sb.storage.from("rgnoon-media").remove([path]);pr.style.display="none";toast(`لم تُنشر القصة؛ أزيل الملف المرفوع: ${error.message}`);return}pr.querySelector("i").style.width="100%";pr.style.display="none";close("storyUploadOverlay");toast("نُشرت القصة وستنتهي خلال 24 ساعة.");await loadStories()}
 function fileType(f,allowed){return !!f&&allowed.includes(f.type)}
 function validateStoryFile(f){const image=["image/jpeg","image/png","image/webp","image/gif"],video=["video/mp4","video/webm","video/quicktime"];if(image.includes(f.type)){if(f.size>8*1024*1024)throw Error("حجم الصورة يتجاوز 8 MiB.");return Promise.resolve("image")}if(video.includes(f.type)){if(f.size>50*1024*1024)throw Error("حجم الفيديو يتجاوز 50 MiB.");return new Promise((resolve,reject)=>{const u=URL.createObjectURL(f),v=document.createElement("video");v.preload="metadata";v.onloadedmetadata=()=>{URL.revokeObjectURL(u);if(!Number.isFinite(v.duration)||v.duration>30)reject(Error("مدة الفيديو يجب ألا تتجاوز 30 ثانية."));else resolve("video")};v.onerror=()=>{URL.revokeObjectURL(u);reject(Error("تعذر قراءة مدة الفيديو."))};v.src=u})}throw Error("نوع الملف غير مسموح.")}
 function openStoryUpload(){if(!requireClient())return;$("storyFile").value="";$("storyCaption").value="";$("storyPreviewArea").replaceChildren();$("storyPreviewArea").style.display="none";open("storyUploadOverlay")}
@@ -638,6 +647,20 @@ document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=
 /* RGNOON social layer — additive UI; data is stored in Supabase with RLS. */
 const socialReactions = ["👀","🫂","🌚","💦","💔","🖕","🫰"];
 let socialViewingProfile = null;
+let socialSessionEpoch=0,socialFriendsRequestToken=0,socialConnectionsRequestToken=0,socialStoriesRequestToken=0;
+let socialPeopleRequestTokens=new Map(),socialPostsRequestTokens=new WeakMap();
+function socialCaptureSession(){return {accountId:user?.id||null,generation:sessionGeneration,epoch:socialSessionEpoch,client:sb}}
+function socialSessionIsCurrent(session){return !!session?.accountId&&user?.id===session.accountId&&sessionGeneration===session.generation&&socialSessionEpoch===session.epoch&&sb===session.client}
+function clearSocialSessionViews(){
+  socialSessionEpoch++;socialFriendsRequestToken++;socialConnectionsRequestToken++;socialStoriesRequestToken++;
+  socialPeopleRequestTokens.clear();socialPostsRequestTokens=new WeakMap();storiesCache=[];peopleCache=[];socialViewingProfile=null;
+  const reset={peopleList:"سجّل الدخول لعرض الأشخاص",feedList:socialT("session"),profileContent:"سجّل الدخول لعرض ملفك الشخصي",connectionsList:"",groupsList:"سجّل الدخول لعرض مجموعاتك"};
+  for(const [id,message] of Object.entries(reset)){const node=document.getElementById(id);if(node){node.replaceChildren();if(message)node.append(emptyHTML(message))}}
+  const stories=document.getElementById("storiesList");if(stories)stories.replaceChildren();
+  for(const id of ["connectionsOverlay","storyViewerOverlay"]){const modal=document.getElementById(id);if(modal)modal.classList.remove("open")}
+  if(window.RGNOONGroups)window.RGNOONGroups.cache=[];
+}
+
 let socialLocale = localStorage.getItem("rgnoon.locale") || "ar";
 let socialTheme = localStorage.getItem("rgnoon.theme") || "light";
 let socialFont = localStorage.getItem("rgnoon.font") || "system";
@@ -706,14 +729,11 @@ async function socialPersonRow(p,opts={}){
   const msg=socialEl("button","soft-btn social-message",socialT("message"));msg.type="button";msg.onclick=e=>{e.stopPropagation();close("connectionsOverlay");startDirect(p)};actions.append(msg);row.append(actions);return row;
 }
 async function loadFriends(){
-  const list=document.getElementById("peopleList");if(!list)return;list.replaceChildren();
-  if(!user||!sb){list.append(emptyHTML(socialT("session")));return}
-  const {data:rels,error}=await sb.from("friendships").select("friend_id").eq("user_id",user.id).order("created_at",{ascending:false}).limit(250);
-  if(error){list.append(emptyHTML(`تعذر تحميل الأصدقاء: ${error.message}`));return}
+  const list=document.getElementById("peopleList");if(!list)return;const token=++socialFriendsRequestToken,session=socialCaptureSession(),current=()=>token===socialFriendsRequestToken&&socialSessionIsCurrent(session);list.replaceChildren();if(!current()){list.append(emptyHTML(socialT("session")));return}
+  const {data:rels,error}=await session.client.from("friendships").select("friend_id").eq("user_id",session.accountId).order("created_at",{ascending:false}).limit(250);if(!current())return;if(error){list.append(emptyHTML(`تعذر تحميل الأصدقاء: ${error.message}`));return}
   const ids=(rels||[]).map(x=>x.friend_id);if(!ids.length){list.append(emptyHTML(socialT("noFriends"),socialT("peopleHint")));return}
-  const {data:ps,error:pe}=await sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",ids);
-  if(pe){list.append(emptyHTML(`تعذر تحميل الملفات الشخصية: ${pe.message}`));return}
-  for(const p of ps||[])list.append(await socialPersonRow(p,{profile:true,relations:true}));
+  const {data:ps,error:pe}=await session.client.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",ids);if(!current())return;if(pe){list.append(emptyHTML(`تعذر تحميل الملفات الشخصية: ${pe.message}`));return}
+  for(const p of ps||[]){const row=await socialPersonRow(p,{profile:true,relations:true});if(!current())return;list.append(row)}
 }
 async function socialOpenProfile(p){
   if(!p||!user)return;socialViewingProfile=p;showScreen("profile");renderProfile();
@@ -730,49 +750,55 @@ function socialProfileComposer(){
   const row=socialEl("div","social-composer-actions");row.append(socialEl("small","",socialT("publicPost")));const btn=socialEl("button","primary",socialT("publish"));btn.type="button";btn.onclick=()=>socialPublishPost(input,"profilePosts");row.append(btn);wrap.append(input,row);return wrap;
 }
 async function socialOpenConnections(kind,p){
-  const overlay=document.getElementById("connectionsOverlay"),title=document.getElementById("connectionsTitle"),list=document.getElementById("connectionsList");if(!overlay||!user)return;
-  title.textContent=kind==="friends"?socialT("friends"):socialT("followers");list.replaceChildren(emptyHTML(socialT("saving")));open("connectionsOverlay");
-  const query=kind==="friends"?sb.from("friendships").select("friend_id").eq("user_id",p.id):sb.from("follows").select("follower_id").eq("followed_id",p.id);
-  const {data,error}=await query.order("created_at",{ascending:false}).limit(250);if(error){list.replaceChildren(emptyHTML(`تعذر تحميل القائمة: ${error.message}`));return}
-  const ids=(data||[]).map(x=>kind==="friends"?x.friend_id:x.follower_id);if(!ids.length){list.replaceChildren(emptyHTML(kind==="friends"?socialT("noFriends"):socialT("noFollowers")));return}
-  const {data:ps,error:pe}=await sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",ids);if(pe){list.replaceChildren(emptyHTML(pe.message));return}
-  list.replaceChildren();for(const person of ps||[])list.append(await socialPersonRow(person,{profile:true,relations:true}));
+  const overlay=document.getElementById("connectionsOverlay"),title=document.getElementById("connectionsTitle"),list=document.getElementById("connectionsList"),token=++socialConnectionsRequestToken,session=socialCaptureSession();if(!overlay||!socialSessionIsCurrent(session))return;const current=()=>token===socialConnectionsRequestToken&&socialSessionIsCurrent(session);
+  title.textContent=kind==="friends"?socialT("friends"):socialT("followers");list.replaceChildren(emptyHTML(socialT("saving")));open("connectionsOverlay");const query=kind==="friends"?session.client.from("friendships").select("friend_id").eq("user_id",p.id):session.client.from("follows").select("follower_id").eq("followed_id",p.id);
+  const {data,error}=await query.order("created_at",{ascending:false}).limit(250);if(!current())return;if(error){list.replaceChildren(emptyHTML(`تعذر تحميل القائمة: ${error.message}`));return}const ids=(data||[]).map(x=>kind==="friends"?x.friend_id:x.follower_id);if(!ids.length){list.replaceChildren(emptyHTML(kind==="friends"?socialT("noFriends"):socialT("noFollowers")));return}
+  const {data:ps,error:pe}=await session.client.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",ids);if(!current())return;if(pe){list.replaceChildren(emptyHTML(pe.message));return}list.replaceChildren();for(const person of ps||[]){const row=await socialPersonRow(person,{profile:true,relations:true});if(!current())return;list.append(row)}
 }
-async function socialLoadPosts(container,authorId=null){
-  if(!container||!user||!sb){if(container)container.replaceChildren(emptyHTML(socialT("session")));return}
-  const req=sb.from("posts").select("id,author_id,body,created_at").order("created_at",{ascending:false}).limit(80);if(authorId)req.eq("author_id",authorId);
-  let {data:posts,error}=await req;if(error){container.replaceChildren(emptyHTML(`تعذر تحميل المنشورات: ${error.message}`));return}
-  const sharedId=new URLSearchParams(location.search).get("post");if(!authorId&&sharedId&&/^[0-9a-f-]{36}$/i.test(sharedId)&&!(posts||[]).some(p=>p.id===sharedId)){const shared=await sb.from("posts").select("id,author_id,body,created_at").eq("id",sharedId).maybeSingle();if(!shared.error&&shared.data)posts=[shared.data,...(posts||[])];}
-  if(!posts?.length){container.replaceChildren(emptyHTML(socialT("emptyFeed"),socialT("emptyFeedHint")));return}
-  const postIds=posts.map(p=>p.id),authorIds=[...new Set(posts.map(p=>p.author_id))];
-  const [profiles,comments,reactions]=await Promise.all([
-    sb.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",authorIds),
-    sb.from("post_comments").select("id,post_id,author_id,body,created_at").in("post_id",postIds).order("created_at",{ascending:true}).limit(500),
-    sb.from("post_reactions").select("post_id,user_id,emoji").in("post_id",postIds).limit(1000)
-  ]);
-  const err=profiles.error||comments.error||reactions.error;if(err){container.replaceChildren(emptyHTML(`تعذر تحميل تفاصيل المنشورات: ${err.message}`));return}
-  const commentAuthorIds=[...new Set((comments.data||[]).map(c=>c.author_id))];let commentProfiles=[];
-  if(commentAuthorIds.length){const r=await sb.from("profiles").select("id,username,display_name,avatar_path").in("id",commentAuthorIds);if(r.error){container.replaceChildren(emptyHTML(`تعذر تحميل أسماء المعلقين: ${r.error.message}`));return}commentProfiles=r.data||[]}
-  container.replaceChildren();
-  for(const post of posts){const author=(profiles.data||[]).find(x=>x.id===post.author_id);if(!author)continue;
-    const card=socialEl("article","social-post");card.id=`post-${post.id}`;card.dataset.postId=post.id;
-    const head=socialEl("div","social-post-head");const who=socialEl("button","social-post-author",`${author.display_name||author.username} · @${author.username}`);who.type="button";who.onclick=()=>socialOpenProfile(author);head.append(who,socialEl("time","social-post-time",socialSafeDate(post.created_at)));card.append(head);
-    const body=socialEl("p","social-post-body",post.body);card.append(body);
-    const postComments=(comments.data||[]).filter(c=>c.post_id===post.id),postReactions=(reactions.data||[]).filter(r=>r.post_id===post.id);
-    const reactionBar=socialEl("div","social-reactions");for(const emoji of socialReactions){const n=postReactions.filter(r=>r.emoji===emoji).length;const mine=postReactions.some(r=>r.user_id===user.id&&r.emoji===emoji);const b=socialEl("button",`reaction${mine?" selected":""}`,`${emoji} ${n||""}`);b.type="button";b.setAttribute("aria-label",emoji);b.onclick=()=>socialReact(post.id,emoji);reactionBar.append(b)}card.append(reactionBar);
-    const details=document.createElement("details");details.className="post-comments";const summary=socialEl("summary","",`${socialT("comments")} (${postComments.length})`);details.append(summary);
-    const commentList=socialEl("div","post-comment-list");for(const c of postComments){const authorComment=commentProfiles.find(x=>x.id===c.author_id);const line=socialEl("div","post-comment");const nm=socialEl("button","social-text-link",authorComment?.display_name||authorComment?.username||"RGNOON");nm.type="button";if(authorComment)nm.onclick=()=>socialOpenProfile(authorComment);line.append(nm,socialEl("span","comment-body",c.body),socialEl("time","comment-time",socialSafeDate(c.created_at)));commentList.append(line)}
-    for(const [index,c] of postComments.entries()){if(c.author_id!==user.id)continue;const line=commentList.children[index];if(!line)continue;const remove=socialEl("button","soft-btn social-delete",socialT("deleteComment"));remove.type="button";remove.onclick=()=>socialDeleteComment(post.id,c.id,container,authorId);line.append(remove)}details.append(commentList);
-    const form=socialEl("form","comment-form");const input=socialEl("input","comment-input");input.type="text";input.maxLength=500;input.placeholder=socialT("writeComment");const submit=socialEl("button","soft-btn",socialT("comment"));submit.type="submit";form.append(input,submit);form.onsubmit=e=>{e.preventDefault();socialComment(post.id,input,container,authorId)};details.append(form);card.append(details);
-    const footer=socialEl("div","social-post-footer");const share=socialEl("button","soft-btn",socialT("share"));share.type="button";share.onclick=()=>socialShare(post);footer.append(share);if(post.author_id===user.id){const remove=socialEl("button","soft-btn social-delete",socialT("deletePost"));remove.type="button";remove.onclick=()=>socialDeletePost(post.id,container,authorId);footer.append(remove)}card.append(footer);container.append(card);
+async function socialLoadPosts(container,authorId=null,options={}){
+  if(!container)return;
+  const token=(socialPostsRequestTokens.get(container)||0)+1;socialPostsRequestTokens.set(container,token);
+  const session=socialCaptureSession(),current=()=>socialPostsRequestTokens.get(container)===token&&socialSessionIsCurrent(session);
+  if(!current()){container.replaceChildren(emptyHTML(socialT("session")));return}
+  const savedOnly=!!options?.savedOnly&&!authorId;
+  const ids=[...new Set((Array.isArray(options?.savedIds)?options.savedIds:[]).filter(id=>typeof id==="string"&&id.length>0&&id.length<160))];
+  let posts=[];
+  if(savedOnly){
+    for(let i=0;i<ids.length;i+=80){const batch=await session.client.from("posts").select("id,author_id,body,created_at").in("id",ids.slice(i,i+80));if(!current())return;if(batch.error){container.replaceChildren(emptyHTML(`تعذر تحميل المنشورات المحفوظة: ${batch.error.message}`));return}posts.push(...(batch.data||[]))}
+    posts=[...new Map(posts.filter(post=>post?.id).map(post=>[post.id,post])).values()];
+  }else{
+    const req=session.client.from("posts").select("id,author_id,body,created_at").order("created_at",{ascending:false}).limit(80);if(authorId)req.eq("author_id",authorId);
+    const result=await req;if(!current())return;if(result.error){container.replaceChildren(emptyHTML(`تعذر تحميل المنشورات: ${result.error.message}`));return}posts=result.data||[];
+    const sharedId=new URLSearchParams(location.search).get("post");if(!authorId&&sharedId&&/^[0-9a-f-]{36}$/i.test(sharedId)&&!posts.some(post=>post.id===sharedId)){const shared=await session.client.from("posts").select("id,author_id,body,created_at").eq("id",sharedId).maybeSingle();if(!current())return;if(!shared.error&&shared.data)posts=[shared.data,...posts]}
   }
-  if(sharedId){const card=document.getElementById(`post-${sharedId}`);if(card)setTimeout(()=>card.scrollIntoView({behavior:"smooth",block:"center"}),100)}
+  if(!current())return;if(!posts.length){container.replaceChildren(emptyHTML(socialT("emptyFeed"),socialT("emptyFeedHint")));return}
+  const postIds=posts.map(post=>post.id),authorIds=[...new Set(posts.map(post=>post.author_id))];
+  const [profiles,comments,reactions]=await Promise.all([session.client.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",authorIds),session.client.from("post_comments").select("id,post_id,author_id,body,created_at").in("post_id",postIds).order("created_at",{ascending:true}).limit(500),session.client.from("post_reactions").select("post_id,user_id,emoji").in("post_id",postIds).limit(1000)]);if(!current())return;
+  const err=profiles.error||comments.error||reactions.error;if(err){container.replaceChildren(emptyHTML(`تعذر تحميل تفاصيل المنشورات: ${err.message}`));return}
+  const commentAuthorIds=[...new Set((comments.data||[]).map(comment=>comment.author_id))];let commentProfiles=[];
+  if(commentAuthorIds.length){const result=await session.client.from("profiles").select("id,username,display_name,avatar_path").in("id",commentAuthorIds);if(!current())return;if(result.error){container.replaceChildren(emptyHTML(`تعذر تحميل أسماء المعلقين: ${result.error.message}`));return}commentProfiles=result.data||[]}
+  if(!current())return;container.replaceChildren();
+  for(const post of posts){if(!current())return;const author=(profiles.data||[]).find(person=>person.id===post.author_id);if(!author)continue;
+    const card=socialEl("article","social-post");card.id=`post-${post.id}`;card.dataset.postId=post.id;card.dataset.authorId=post.author_id;card.dataset.createdAt=post.created_at;
+    const head=socialEl("div","social-post-head"),who=socialEl("button","social-post-author",`${author.display_name||author.username} · @${author.username}`);who.type="button";who.onclick=()=>socialOpenProfile(author);head.append(who,socialEl("time","social-post-time",socialSafeDate(post.created_at)));card.append(head,socialEl("p","social-post-body",post.body));
+    const postComments=(comments.data||[]).filter(comment=>comment.post_id===post.id),postReactions=(reactions.data||[]).filter(reaction=>reaction.post_id===post.id),reactionBar=socialEl("div","social-reactions");for(const emoji of socialReactions){const n=postReactions.filter(reaction=>reaction.emoji===emoji).length,mine=postReactions.some(reaction=>reaction.user_id===session.accountId&&reaction.emoji===emoji),button=socialEl("button",`reaction${mine?" selected":""}`,`${emoji} ${n||""}`);button.type="button";button.setAttribute("aria-label",emoji);button.onclick=()=>socialReact(post.id,emoji);reactionBar.append(button)}card.append(reactionBar);
+    const details=document.createElement("details");details.className="post-comments";details.append(socialEl("summary","",`${socialT("comments")} (${postComments.length})`));const commentList=socialEl("div","post-comment-list");
+    for(const comment of postComments){const commentAuthor=commentProfiles.find(person=>person.id===comment.author_id),line=socialEl("div","post-comment"),name=socialEl("button","social-text-link",commentAuthor?.display_name||commentAuthor?.username||"RGNOON");name.type="button";if(commentAuthor)name.onclick=()=>socialOpenProfile(commentAuthor);line.append(name,socialEl("span","comment-body",comment.body),socialEl("time","comment-time",socialSafeDate(comment.created_at)));commentList.append(line)}
+    for(const [index,comment] of postComments.entries()){if(comment.author_id!==session.accountId)continue;const line=commentList.children[index];if(!line)continue;const remove=socialEl("button","soft-btn social-delete",socialT("deleteComment"));remove.type="button";remove.onclick=()=>socialDeleteComment(post.id,comment.id,container,authorId);line.append(remove)}
+    details.append(commentList);const form=document.createElement("form");form.className="comment-form";const input=document.createElement("input");input.className="comment-input";input.type="text";input.maxLength=500;input.placeholder=socialT("writeComment");const submit=socialEl("button","soft-btn",socialT("comment"));submit.type="submit";form.append(input,submit);form.onsubmit=event=>{event.preventDefault();socialComment(post.id,input,container,authorId)};details.append(form);card.append(details);
+    const footer=document.createElement("div");footer.className="social-post-footer";const share=socialEl("button","soft-btn",socialT("share"));share.type="button";share.onclick=()=>socialShare(post);footer.append(share);if(post.author_id===session.accountId){const remove=socialEl("button","soft-btn social-delete",socialT("deletePost"));remove.type="button";remove.onclick=()=>socialDeletePost(post.id,container,authorId);footer.append(remove)}card.append(footer);container.append(card)
+  }
+  const sharedId=new URLSearchParams(location.search).get("post");if(current()&&sharedId&&!savedOnly){const card=document.getElementById(`post-${sharedId}`);if(card)setTimeout(()=>{if(current()&&card.isConnected)card.scrollIntoView({behavior:"smooth",block:"center"})},100)}
 }
 async function loadFeed(){const list=document.getElementById("feedList");if(list)await socialLoadPosts(list)}
 async function socialPublishPost(input,containerId="feedList"){
-  if(!requireClient())return;const body=input.value.trim();if(!body||body.length>1500){toast(socialT("postLimit"));return}
-  const {data,error}=await sb.from("posts").insert({author_id:user.id,body}).select("id").single();if(error){toast(`لم يُنشر المنشور: ${error.message}`);return}
-  input.value="";toast("تم نشر المنشور للجميع.");await loadFeed();if(containerId==="profilePosts")await renderProfile();
+  if(!requireClient())return false;const session=socialCaptureSession();if(!socialSessionIsCurrent(session))return false;
+  const raw=input?.value||"",body=raw.trim();if(!body||body.length>1500){toast(socialT("postLimit"));return false}
+  const {data,error}=await session.client.from("posts").insert({author_id:session.accountId,body}).select("id").single();
+  if(error){if(socialSessionIsCurrent(session))toast(`لم يُنشر المنشور: ${error.message}`);return false}
+  window.RGNOONFeature20?.postSent(session.accountId,raw);
+  if(!socialSessionIsCurrent(session))return true;
+  if(input.isConnected&&input.value===raw)input.value="";toast("تم نشر المنشور للجميع.");await loadFeed();if(!socialSessionIsCurrent(session))return true;if(containerId==="profilePosts")await renderProfile();return true
 }
 async function socialReact(postId,emoji){if(!requireClient())return;const {data,error}=await sb.from("post_reactions").select("emoji").eq("post_id",postId).eq("user_id",user.id).maybeSingle();if(error){toast(`تعذر تحميل التفاعل: ${error.message}`);return}
   let res;if(data?.emoji===emoji)res=await sb.from("post_reactions").delete().eq("post_id",postId).eq("user_id",user.id);else if(data)res=await sb.from("post_reactions").update({emoji}).eq("post_id",postId).eq("user_id",user.id);else res=await sb.from("post_reactions").insert({post_id:postId,user_id:user.id,emoji});if(res.error){toast(`تعذر حفظ التفاعل: ${res.error.message}`);return}await loadFeed();if(screen==="profile")renderProfile();
@@ -802,11 +828,12 @@ const socialBaseOnSession=onSession;
 onSession=async function(){await socialBaseOnSession();if(user){await loadFriends();if(new URLSearchParams(location.search).has("post")&&screen!=="feed")showScreen("feed");else if(screen==="feed")await loadFeed()}else{socialViewingProfile=null;const fl=document.getElementById("feedList");if(fl)fl.replaceChildren(emptyHTML(socialT("session")))}};
 loadPeople=async function(term="",target="peopleList"){return loadPeopleCore(term,target)};
 async function loadPeopleCore(term="",target="peopleList"){
-  const list=document.getElementById(target);if(!list)return;list.replaceChildren();if(!requireClient())return;
-  const qv=String(term||"").trim();if(qv.length<2){if(target==="peopleList")await loadFriends();else list.append(emptyHTML(socialT("peopleHint")));return}
-  const esc=qv.replace(/[\\%_]/g,"\\$&");const columns="id,username,display_name,avatar_path,cover_path";const [byHandle,byName]=await Promise.all([sb.from("profiles").select(columns).neq("id",user.id).ilike("username",`${esc}%`).order("username").limit(25),sb.from("profiles").select(columns).neq("id",user.id).ilike("display_name",`%${esc}%`).order("username").limit(25)]);const error=byHandle.error||byName.error;const data=[...(byHandle.data||[]),...(byName.data||[])].filter((p,i,a)=>a.findIndex(x=>x.id===p.id)===i).slice(0,25);
-  if(error){list.append(emptyHTML(`تعذر البحث عن المستخدمين: ${error.message}`));return}if(!data.length){list.append(emptyHTML("لا توجد نتائج","لم نعثر على حساب يطابق البحث."));return}for(const row of await Promise.all(data.map(p=>socialPersonRow(p,{relations:true,profile:true}))))list.append(row);
+  const list=document.getElementById(target);if(!list)return;const token=(socialPeopleRequestTokens.get(target)||0)+1;socialPeopleRequestTokens.set(target,token);const session=socialCaptureSession(),current=()=>socialPeopleRequestTokens.get(target)===token&&socialSessionIsCurrent(session);list.replaceChildren();if(!requireClient()||!current())return;
+  const qv=String(term||"").trim();if(qv.length<2){if(target==="peopleList")await loadFriends();else if(current())list.append(emptyHTML(socialT("peopleHint")));return}
+  const esc=qv.replace(/[\\%_]/g,"\\$&"),columns="id,username,display_name,avatar_path,cover_path";const [byHandle,byName]=await Promise.all([session.client.from("profiles").select(columns).neq("id",session.accountId).ilike("username",`${esc}%`).order("username").limit(25),session.client.from("profiles").select(columns).neq("id",session.accountId).ilike("display_name",`%${esc}%`).order("username").limit(25)]);if(!current())return;const error=byHandle.error||byName.error,data=[...(byHandle.data||[]),...(byName.data||[])].filter((p,i,a)=>a.findIndex(x=>x.id===p.id)===i).slice(0,25);
+  if(error){list.append(emptyHTML(`تعذر البحث عن المستخدمين: ${error.message}`));return}if(!data.length){list.append(emptyHTML("لا توجد نتائج","لم نعثر على حساب يطابق البحث."));return}for(const row of await Promise.all(data.map(p=>socialPersonRow(p,{relations:true,profile:true})))){if(!current())return;list.append(row)}
 }
+
 renderProfile=socialRenderProfile;
 function socialRenderProfile(){return renderProfileImpl()}
 function renderProfileImpl(){
@@ -856,6 +883,7 @@ initClient();
   let baseResetConversationView = null;
   let baseRenderMessage = null;
   let baseSendText = null;
+  let groupsLoadToken = 0;
 
   const el = id => document.getElementById(id);
   const say = message => { if (typeof toast === "function") toast(message); };
@@ -1071,35 +1099,14 @@ initClient();
   }
 
   async function loadMyGroups() {
-    const list = el("groupsList");
-    if (!list || !user || !sb) return;
-    list.replaceChildren();
-    let groups;
-    try {
-      groups = await fetchAllPages(() => sb.from("conversation_groups")
-        .select("conversation_id,name,created_by,created_at").order("created_at", { ascending: false }));
-    } catch (error) { setGroupEmpty(list, "تعذر تحميل المجموعات", error.message); return; }
-    if (!groups?.length) { setGroupEmpty(list, "لا توجد مجموعات بعد", "أنشئ مجموعة خاصة من شخصين إلى 1000 عضو."); window.RGNOONGroups.cache = []; return; }
-    let latestByGroup;
-    try { latestByGroup = await fetchLatestMessages(groups); }
-    catch (error) { setGroupEmpty(list, "تعذر تحميل أحدث رسائل المجموعات", error.message); return; }
-    window.RGNOONGroups.cache = groups.map(g => ({ ...g, lastMessage: latestByGroup.get(g.conversation_id) || null }));
-    list.replaceChildren();
-    for (const group of window.RGNOONGroups.cache) {
-      const row = document.createElement("button"); row.type = "button";
-      row.className = "conversation" + (activeGroup?.conversation_id === group.conversation_id ? " active" : "");
-      const avatar = document.createElement("span"); avatar.className = "mini-avatar"; avatar.textContent = (group.name || "م").slice(0, 1);
-      const copy = document.createElement("span"); copy.className = "conv-copy";
-      const title = document.createElement("b"); title.textContent = group.name;
-      const preview = document.createElement("span"); preview.textContent = group.lastMessage?.body || "مجموعة خاصة";
-      const time = document.createElement("span"); time.className = "conv-time";
-      time.textContent = group.lastMessage ? new Date(group.lastMessage.created_at).toLocaleDateString("ar", { month: "numeric", day: "numeric" }) : "";
-      copy.append(title, preview); row.append(avatar, copy, time);
-      row.onclick = () => openGroup(group);
-      list.append(row);
-    }
+    const list = el("groupsList"), token = ++groupsLoadToken; if (!list) return;
+    const accountId=user?.id||null,sessionToken=sessionGeneration,sessionEpoch=socialSessionEpoch,client=sb,current=()=>token===groupsLoadToken&&!!accountId&&user?.id===accountId&&sessionGeneration===sessionToken&&socialSessionEpoch===sessionEpoch&&sb===client;
+    if(!current()){list.replaceChildren();return}list.replaceChildren();let groups;
+    try{groups=await fetchAllPages(()=>client.from("conversation_groups").select("conversation_id,name,created_by,created_at").order("created_at",{ascending:false}));}catch(error){if(current())setGroupEmpty(list,"تعذر تحميل المجموعات",error.message);return}if(!current())return;
+    if(!groups?.length){setGroupEmpty(list,"لا توجد مجموعات بعد","أنشئ مجموعة خاصة من شخصين إلى 1000 عضو.");window.RGNOONGroups.cache=[];return}let latestByGroup;
+    try{latestByGroup=await fetchLatestMessages(groups)}catch(error){if(current())setGroupEmpty(list,"تعذر تحميل أحدث رسائل المجموعات",error.message);return}if(!current())return;
+    const cache=groups.map(g=>({...g,lastMessage:latestByGroup.get(g.conversation_id)||null}));window.RGNOONGroups.cache=cache;list.replaceChildren();for(const group of cache){if(!current())return;const row=document.createElement("button");row.type="button";row.className="conversation"+(activeGroup?.conversation_id===group.conversation_id?" active":"");const avatar=document.createElement("span");avatar.className="mini-avatar";avatar.textContent=(group.name||"م").slice(0,1);const copy=document.createElement("span");copy.className="conv-copy";const title=document.createElement("b");title.textContent=group.name;const preview=document.createElement("span");preview.textContent=group.lastMessage?.body||"مجموعة خاصة";const time=document.createElement("span");time.className="conv-time";time.textContent=group.lastMessage?new Date(group.lastMessage.created_at).toLocaleDateString("ar",{month:"numeric",day:"numeric"}):"";copy.append(title,preview);row.append(avatar,copy,time);row.onclick=()=>openGroup(group);list.append(row)}
   }
-
   async function openGroup(group) {
     if (!requireGroupClient()) return;
     const viewToken = ++conversationViewToken, accountId = user?.id, sessionToken = sessionGeneration;
@@ -1496,5 +1503,552 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 })();
 </script>
 
+<style id="feature20-styles">
+.feature20-toolbar{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(130px,1fr));gap:8px;align-items:end;margin-top:13px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.feature20-search-label{display:grid;gap:5px;font-size:11px;color:var(--muted)}
+.feature20-toolbar input,.feature20-toolbar select{width:100%;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:var(--paper);color:var(--ink);font:inherit;font-size:12px}
+.feature20-toolbar .soft-btn{min-height:40px;padding:7px 10px;font-size:11px}
+#feature20FeedScope{grid-column:1/-1;color:var(--muted);line-height:1.6}
+.feature20-counter{color:var(--muted);white-space:nowrap}
+.feature20-copy-message{align-self:flex-start;padding:4px 8px!important;font-size:10px!important}
+.social-post[hidden]{display:none!important}
+@media(max-width:680px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
+</style><script>
+/* RGNOON Feature 20 candidate: isolated client-side helpers only. */
+(() => {
+  "use strict";
+  const byId = id => document.getElementById(id);
+  const langIsEn = () => document.documentElement.lang === "en";
+  const label = (ar, en) => langIsEn() ? en : ar;
+  const savedKey = accountId => `rgnoon.savedPostIds.${encodeURIComponent(accountId)}`;
+  const postDrafts = new Map(); // memory-only; never persisted
+  let currentDraftOwner = null;
+  let savedIds = new Set();
+  let feedSearch = "", feedFilter = "all", feedOrder = "newest", savedOnly = false;
+  let followedIds = null, followedOwner = null, loadingFollowed = false, publishBusy = false;
+
+  function readSavedIds(accountId) {
+    if (!accountId) return new Set();
+    try {
+      const value = JSON.parse(localStorage.getItem(savedKey(accountId)) || "[]");
+      return new Set(Array.isArray(value) ? value.filter(id => typeof id === "string" && id.length < 160) : []);
+    } catch { return new Set(); }
+  }
+  function writeSavedIds(accountId, ids) {
+    if (!accountId) return;
+    try { localStorage.setItem(savedKey(accountId), JSON.stringify([...ids])); }
+    catch { if (typeof toast === "function") toast(label("تعذر حفظ قائمة المعرفات محليًا.", "Could not save IDs locally.")); }
+  }
+  function copyText(text) {
+    const value = String(text || "");
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
+    return new Promise((resolve, reject) => {
+      const input = document.createElement("textarea"); input.value = value; input.setAttribute("readonly", "");
+      input.style.position = "fixed"; input.style.opacity = "0"; document.body.append(input); input.select();
+      try { if (document.execCommand("copy")) resolve(); else reject(new Error("copy unavailable")); }
+      catch (error) { reject(error); } finally { input.remove(); }
+    });
+  }
+  async function copyWithNotice(text) {
+    try { await copyText(text); toast(label("تم النسخ.", "Copied.")); }
+    catch { toast(label("تعذر النسخ من هذا المتصفح.", "Copy is unavailable in this browser.")); }
+  }
+  function setDraftOwner(nextOwner) {
+    const input = byId("newPostBody");
+    if (currentDraftOwner && input) postDrafts.set(currentDraftOwner, input.value);
+    currentDraftOwner = nextOwner || null;
+    if (input) input.value = currentDraftOwner ? (postDrafts.get(currentDraftOwner) || "") : "";
+    updateDraftCounter();
+  }
+  function updateDraftCounter() {
+    const input = byId("newPostBody"), counter = byId("feature20PostCount");
+    if (!input || !counter) return;
+    counter.textContent = `${input.value.length}/1500`;
+    counter.setAttribute("aria-label", label(`${input.value.length} من 1500 حرفًا`, `${input.value.length} of 1500 characters`));
+  }
+  function ensureToolbar() {
+    const feed = byId("feedScreen"), composer = feed?.querySelector(".feed-composer"), input = byId("newPostBody");
+    if (!composer || !input || byId("feature20Toolbar")) return;
+    const toolbar = document.createElement("div"); toolbar.id = "feature20Toolbar"; toolbar.className = "feature20-toolbar";
+    const searchLabel = document.createElement("label"); searchLabel.className = "feature20-search-label";
+    searchLabel.textContent = label("بحث محلي في المعروض فقط", "Local search · shown posts only");
+    const search = document.createElement("input"); search.type = "search"; search.id = "feature20FeedSearch";
+    search.autocomplete = "off"; search.placeholder = label("ابحث في المنشورات المحمّلة…", "Search loaded posts…");
+    searchLabel.append(search);
+    const filter = document.createElement("select"); filter.id = "feature20FeedFilter"; filter.setAttribute("aria-label", label("مرشح المنشورات", "Post filter"));
+    [["all", "الكل / All"], ["following", "المتابَعون / Following"], ["mine", "منشوراتي / Mine"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; filter.append(option); });
+    const order = document.createElement("select"); order.id = "feature20FeedOrder"; order.setAttribute("aria-label", label("ترتيب المنشورات المحمّلة", "Order loaded posts"));
+    [["newest", "الأحدث / Newest"], ["oldest", "الأقدم / Oldest"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; order.append(option); });
+    const saved = document.createElement("button"); saved.type = "button"; saved.id = "feature20SavedOnly"; saved.className = "soft-btn";
+    const status = document.createElement("small"); status.id = "feature20FeedScope"; status.setAttribute("aria-live", "polite");
+    toolbar.append(searchLabel, filter, order, saved, status);
+    composer.append(toolbar);
+    search.addEventListener("input", () => { feedSearch = search.value; applyFeedView(); });
+    filter.addEventListener("change", async () => {
+      feedFilter = filter.value;
+      followedIds = null; followedOwner = null;
+      if (feedFilter === "following") await loadFollowedIds();
+      applyFeedView();
+    });
+    order.addEventListener("change", () => { feedOrder = order.value; applyFeedView(); });
+    saved.addEventListener("click", () => { savedOnly = !savedOnly; updateSavedModeButton(); if(savedOnly){savedIds=readSavedIds(user?.id);loadFeed()} else applyFeedView(); });
+    updateSavedModeButton();
+    input.addEventListener("input", () => { if (currentDraftOwner) postDrafts.set(currentDraftOwner, input.value); updateDraftCounter(); });
+    const meta = composer.querySelector(".social-composer-actions");
+    const counter = document.createElement("small"); counter.id = "feature20PostCount"; counter.className = "feature20-counter";
+    meta?.prepend(counter); updateDraftCounter();
+  }
+  function updateSavedModeButton() {
+    const button = byId("feature20SavedOnly"); if (!button) return;
+    button.textContent = savedOnly ? label("عرض الكل / All posts", "Show all / عرض الكل") : label("المحفوظات فقط / Saved only", "Saved only / المحفوظات فقط");
+    button.setAttribute("aria-pressed", String(savedOnly));
+    button.classList.toggle("social-selected", savedOnly);
+  }
+  async function loadFollowedIds() {
+    if (feedFilter !== "following" || !user?.id || !sb) return;
+    const session = socialCaptureSession(), accountId = session.accountId;
+    if (!socialSessionIsCurrent(session)) return;
+    if (followedIds && followedOwner === accountId) return;
+    loadingFollowed = true;
+    try {
+      const { data, error } = await session.client.from("follows").select("followed_id").eq("follower_id", accountId).limit(1000);
+      if (!socialSessionIsCurrent(session)) return;
+      if (error) throw error;
+      followedIds = new Set((data || []).map(row => row.followed_id).filter(Boolean)); followedOwner = accountId;
+    } catch (error) {
+      followedIds = new Set(); followedOwner = accountId;
+      toast(`${label("تعذر تحميل المتابَعين:", "Could not load follows:")} ${error.message}`);
+    } finally { if (socialSessionIsCurrent(session)) loadingFollowed = false; }
+  }
+  function applyFeedView() {
+    const list = byId("feedList"); if (!list) return;
+    const cards = [...list.querySelectorAll(":scope > .social-post")];
+    cards.sort((a, b) => {
+      const delta = Date.parse(a.dataset.createdAt || "") - Date.parse(b.dataset.createdAt || "");
+      return feedOrder === "oldest" ? delta : -delta;
+    });
+    const term = feedSearch.trim().toLocaleLowerCase();
+    let shown = 0;
+    for (const card of cards) {
+      const id = card.dataset.postId || "", author = card.dataset.authorId || "";
+      const body = card.querySelector(".social-post-body")?.textContent || "";
+      const authorText = card.querySelector(".social-post-author")?.textContent || "";
+      const matchesSearch = !term || `${body} ${authorText}`.toLocaleLowerCase().includes(term);
+      const matchesFilter = feedFilter === "all" || (feedFilter === "mine" ? author === user?.id : feedFilter === "following" && followedIds?.has(author));
+      const matchesSaved = !savedOnly || savedIds.has(id);
+      card.hidden = !(matchesSearch && matchesFilter && matchesSaved);
+      if (!card.hidden) shown++;
+      let save = card.querySelector("[data-feature20-save]");
+      if (!save) {
+        save = document.createElement("button"); save.type = "button"; save.className = "soft-btn social-action"; save.dataset.feature20Save = "true";
+        save.addEventListener("click", () => {
+          const postId = card.dataset.postId; if (!user?.id || !postId) return;
+          if (savedIds.has(postId)) savedIds.delete(postId); else savedIds.add(postId);
+          writeSavedIds(user.id, savedIds); updateSaveLabel(save, postId);
+          if (savedOnly && !savedIds.has(postId)) applyFeedView();
+        });
+        const copy = document.createElement("button"); copy.type = "button"; copy.className = "soft-btn social-action"; copy.dataset.feature20CopyPost = "true";
+        copy.addEventListener("click", () => copyWithNotice(card.querySelector(".social-post-body")?.textContent || ""));
+        const footer = card.querySelector(".social-post-footer"); footer?.prepend(save, copy);
+      }
+      updateSaveLabel(save, id);
+      const copy = card.querySelector("[data-feature20-copy-post]"); if (copy) copy.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص");
+      list.append(card);
+    }
+    const scope = byId("feature20FeedScope");
+    if (scope) scope.textContent = `${shown} ${label("من المنشورات المحمّلة المعروضة", "of currently loaded posts shown")}; ${label("البحث لا يتجاوز هذه المنشورات.", "search does not go beyond these loaded posts.")}`;
+  }
+  function updateSaveLabel(button, id) {
+    if (!button) return;
+    const isSaved = savedIds.has(id);
+    button.textContent = isSaved ? label("إزالة الحفظ / Unsave", "Unsave / إزالة الحفظ") : label("حفظ محلي / Save locally", "Save locally / حفظ محلي");
+    button.setAttribute("aria-pressed", String(isSaved));
+  }
+  function enhanceMessageRow(row) {
+    if (!row || row.querySelector("[data-feature20-copy-message]")) return;
+    const button = document.createElement("button"); button.type = "button"; button.className = "soft-btn feature20-copy-message"; button.dataset.feature20CopyMessage = "true";
+    button.textContent = label("نسخ الرسالة / Copy message", "Copy message / نسخ الرسالة");
+    button.addEventListener("click", () => copyWithNotice(row.querySelector(".message-bubble")?.textContent || ""));
+    row.append(button);
+  }
+  function updateDynamicLabels() {
+    byId("feature20FeedSearch")?.setAttribute("placeholder", label("ابحث في المنشورات المحمّلة…", "Search loaded posts…"));
+    document.querySelectorAll("[data-feature20-copy-message]").forEach(button => button.textContent = label("نسخ الرسالة / Copy message", "Copy message / نسخ الرسالة"));
+    document.querySelectorAll("[data-feature20-copy-post]").forEach(button => button.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص"));
+    document.querySelectorAll("[data-feature20-save]").forEach(button => updateSaveLabel(button, button.closest(".social-post")?.dataset.postId));
+    updateSavedModeButton(); updateDraftCounter();
+  }
+
+  ensureToolbar();
+  const postInput = byId("newPostBody");
+  if (postInput) { postInput.maxLength = 1500; updateDraftCounter(); }
+  document.querySelectorAll("#messages .message-row").forEach(enhanceMessageRow);
+  const messages = byId("messages");
+  if (messages) new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.matches?.(".message-row")) enhanceMessageRow(node);
+    node.querySelectorAll?.(".message-row").forEach(enhanceMessageRow);
+  }))).observe(messages, { childList: true, subtree: true });
+
+  if (typeof socialLoadPosts === "function") {
+    const originalLoad = socialLoadPosts;
+    socialLoadPosts = async function(container, authorId = null, options = {}) {
+      const session = socialCaptureSession(); if (!socialSessionIsCurrent(session)) return;
+      if (container?.id === "feedList" && !authorId) { savedIds = readSavedIds(session.accountId); options = {...options, savedOnly, savedIds:[...savedIds]}; }
+      await originalLoad.call(this, container, authorId, options);
+      if (!socialSessionIsCurrent(session) || container?.id !== "feedList") return;
+      if (feedFilter === "following") await loadFollowedIds();
+      if (!socialSessionIsCurrent(session)) return;
+      savedIds = readSavedIds(session.accountId); applyFeedView();
+    };
+  }
+  if (typeof socialPublishPost === "function") {
+    const originalPublish = socialPublishPost;
+    socialPublishPost = async function(input, containerId = "feedList") {
+      if (publishBusy) { toast(label("جارٍ نشر هذا المنشور بالفعل.", "This post is already being submitted.")); return false; }
+      publishBusy = true;
+      const buttons = [byId("publishPostBtn"), byId("profilePosts")?.querySelector(".profile-post-composer button.primary")].filter(Boolean);
+      buttons.forEach(button => { button.disabled = true; button.setAttribute("aria-busy", "true"); });
+      try { return await originalPublish.call(this, input, containerId); }
+      finally { publishBusy = false; buttons.forEach(button => { if (button.isConnected) { button.disabled = false; button.removeAttribute("aria-busy"); } }); }
+    };
+  }
+  if (typeof clearSocialSessionViews === "function") {
+    const originalClearSocialSessionViews = clearSocialSessionViews;
+    clearSocialSessionViews = function(...args) { setDraftOwner(null); savedIds=new Set(); followedIds=null; followedOwner=null; loadingFollowed=false; return originalClearSocialSessionViews.apply(this,args); };
+  }
+  if (typeof onSession === "function") {
+    const originalSession = onSession;
+    onSession = async function(...args) {
+      const accountId = user?.id || null, generation = sessionGeneration;
+      if (accountId !== currentDraftOwner) setDraftOwner(accountId);
+      savedIds = readSavedIds(accountId); followedIds = null; followedOwner = null; loadingFollowed = false;
+      const result = await originalSession.apply(this, args);
+      if (generation !== sessionGeneration || accountId !== (user?.id || null)) return result;
+      ensureToolbar();
+      if (accountId && feedFilter === "following") await loadFollowedIds();
+      if (generation !== sessionGeneration || accountId !== (user?.id || null)) return result;
+      applyFeedView(); return result;
+    };
+  }
+  if (typeof socialTranslateUI === "function") {
+    const originalTranslate = socialTranslateUI;
+    socialTranslateUI = function(...args) { const result = originalTranslate.apply(this, args); updateDynamicLabels(); return result; };
+  }
+  if (typeof socialSetPreference === "function") {
+    const originalPreference = socialSetPreference;
+    socialSetPreference = function(...args) { const result = originalPreference.apply(this, args); updateDynamicLabels(); return result; };
+  }
+
+  window.RGNOONFeature20 = {
+    readSavedIds, writeSavedIds, copyText,
+    applyFeedView,
+    getPostDraft(accountId) { return postDrafts.get(accountId) || ""; },
+    postSent(accountId, sentText) {
+      if (postDrafts.get(accountId) === sentText) postDrafts.delete(accountId);
+      const input = byId("newPostBody");
+      if (currentDraftOwner === accountId && input?.value === sentText) { input.value = ""; updateDraftCounter(); }
+    }
+  };
+  if (user?.id && currentDraftOwner !== user.id) setDraftOwner(user.id);
+  updateDynamicLabels();
+})();
+
+</script>
+<!-- RGNOON preferences add-on: append this complete fragment before </body>. -->
+<style id="rgnoon-preferences-next-style">
+  body[data-font="arabic-ui"] { font-family: Arial, Tahoma, "IBM Plex Sans Arabic", sans-serif; }
+  body[data-font="traditional"] { font-family: "Traditional Arabic", "Noto Naskh Arabic", "Amiri", serif; }
+  body[data-font] button,
+  body[data-font] input,
+  body[data-font] textarea,
+  body[data-font] select { font-family: inherit; }
+
+  #rgnoonNextPreview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 15px;
+    color: var(--ink, #202a28);
+    background: var(--paper, #fff);
+    border: 1px solid var(--line, #e5ebe8);
+    border-radius: 14px;
+  }
+  #rgnoonNextPreview .rgnoon-preview-copy { min-width: 0; }
+  #rgnoonNextPreview .rgnoon-preview-title {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--ink, #202a28);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  #rgnoonNextPreview .rgnoon-preview-description {
+    display: block;
+    color: var(--muted, #7b8a86);
+    font-size: 10px;
+    line-height: 1.6;
+  }
+  #rgnoonNextPreview .rgnoon-preview-badge {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    color: var(--brand, #117f73);
+    background: var(--brand-soft, #e8f4f1);
+    border-radius: 12px;
+    font-weight: 700;
+    direction: ltr;
+  }
+  #rgnoonNextPreview[data-sample-size="small"] .rgnoon-preview-title { font-size: 12px; }
+  #rgnoonNextPreview[data-sample-size="normal"] .rgnoon-preview-title { font-size: 15px; }
+  #rgnoonNextPreview[data-sample-size="large"] .rgnoon-preview-title { font-size: 18px; }
+  #rgnoonNextPreview[data-sample-size="xlarge"] .rgnoon-preview-title { font-size: 21px; }
+  body[data-font-size="xlarge"] { zoom: 1.18; }
+
+  #socialHidePreviewsLabel { margin-top: 8px; }
+  #socialHidePreviewsLabel input { accent-color: var(--brand, #117f73); }
+  body[data-hide-conversation-previews="true"] #conversationList .conversation .conv-copy > span,
+  body[data-hide-conversation-previews="true"] #groupsList .conversation .conv-copy > span {
+    display: none !important;
+  }
+
+  @media (max-width: 600px) {
+    #rgnoonNextPreview { padding: 12px; }
+  }
+</style>
+<script id="rgnoon-preferences-next-script">
+(() => {
+  "use strict";
+  const KEY = "rgnoon.hideConversationPreviews";
+  const EXTRA_FONTS = new Set(["arabic-ui", "traditional"]);
+  const excluded = ".message-bubble,.social-post-body,.comment-body,.story-caption,.story-name,.mini-avatar,.conv-copy,.social-post-author,.comment-input,[data-no-translate]";
+  const extraTranslations = {
+    "إعدادات التطبيق": "App settings",
+    "خصّص لغة الواجهة وألوانها والخط على هذا الجهاز.": "Customize the interface language, colors, and font on this device.",
+    "لغة التطبيق": "App language", "الثيم": "Theme", "الخط": "Font", "حجم الخط": "Text size",
+    "فاتح / Light": "Light", "داكن / Dark": "Dark", "أخضر هادئ / Calm green": "Calm green",
+    "أزرق محيطي / Ocean blue": "Ocean blue", "وردي هادئ / Rose": "Soft rose", "حسب الجهاز / System": "Use device setting",
+    "النظام / System": "System", "طاهوما / Tahoma": "Tahoma", "نسخ / Naskh": "Naskh",
+    "صغير / Small": "Small", "متوسط / Medium": "Medium", "كبير / Large": "Large", "أكبر / Extra large": "Extra large",
+    "Arial عربي / Arabic UI": "Arial Arabic / Arabic UI",
+    "تقليدي / Traditional Arabic": "Traditional Arabic",
+    "بدائل الخطوط: Arial يستخدم Tahoma ثم IBM Plex Sans Arabic ثم sans-serif؛ وتقليدي يستخدم Noto Naskh Arabic ثم Amiri ثم serif. لا تُحمّل خطوط من الإنترنت.": "Font fallbacks: Arial uses Tahoma, then IBM Plex Sans Arabic, then sans-serif; Traditional Arabic uses Noto Naskh Arabic, then Amiri, then serif. No fonts are downloaded.",
+    "معاينة الواجهة": "Interface preview", "تظهر هنا معاينة ثابتة لا تستخدم رسائلك أو بيانات حسابك.": "A fixed sample appears here; it does not use your messages or account data.",
+    "مرحبًا بك في RGNOON": "Welcome to RGNOON", "المحادثات تبقى خاصة": "Conversations stay private",
+    "إخفاء معاينات الرسائل في قائمة المحادثات": "Hide message previews in conversation lists",
+    "أخفِ نص آخر رسالة من قائمة المحادثات على هذا الجهاز فقط. لا يُحفظ محتوى الرسائل هنا.": "Hide last-message text in conversation lists on this device only. Message content is not saved here.",
+    "مرفقات الرسائل غير متاحة بعد. محادثات المجموعات تظهر لأعضائها.": "Message attachments are not available yet. Group conversations are visible to their members.",
+    "تنبيه الأمان:": "Security notice:", "إخفاء": "Dismiss", "إغلاق": "Close", "حسنًا": "OK",
+    "عن RGNOON": "About RGNOON", "أهلًا بعودتك": "Welcome back", "سجّل الدخول لتتابع محادثاتك وأصدقاءك.": "Sign in to follow your conversations and friends.",
+    "إنشاء حساب": "Create account", "تسجيل الدخول": "Sign in", "البريد الإلكتروني": "Email address", "كلمة المرور": "Password",
+    "نسيت كلمة المرور؟": "Forgot password?", "ليس لديك حساب؟": "Don't have an account?", "لديك حساب بالفعل؟": "Already have an account?",
+    "إنشاء مجموعة": "Create group", "اسم المجموعة": "Group name", "تعديل الملف الشخصي": "Edit profile",
+    "إضافة قصة": "Add a story", "الأصدقاء": "Friends", "المتابعون": "Followers", "التعليقات": "Comments",
+    "اكتب تعليقًا…": "Write a comment…", "مشاركة": "Share", "تم نسخ رابط المنشور.": "Post link copied.",
+    "استعادة الإعدادات الافتراضية / Restore defaults": "Restore defaults",
+    "عرض مضغوط / Compact layout": "Compact layout", "تقليل الحركة / Reduce motion": "Reduce motion",
+    "تباين أعلى / Higher contrast": "Higher contrast", "تفضيلات الوصول والعرض": "Accessibility and display",
+    "تُحفظ هذه التفضيلات على هذا الجهاز فقط.": "These preferences are saved on this device only."
+  };
+  const reverseTranslations = Object.fromEntries(Object.entries(extraTranslations).map(([ar, en]) => [en, ar]));
+
+  function byId(id) { return document.getElementById(id); }
+  function getLocale() { return document.documentElement.lang === "en" ? "en" : "ar"; }
+  function setTextIfChanged(node, value) { if (node && node.textContent !== value) node.textContent = value; }
+  function addFontOptions() {
+    const select = byId("socialFont");
+    if (!select) return;
+    const options = [
+      ["arabic-ui", "Arial عربي / Arabic UI"],
+      ["traditional", "تقليدي / Traditional Arabic"]
+    ];
+    for (const [value, label] of options) {
+      if ([...select.options].some(option => option.value === value)) continue;
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.append(option);
+    }
+  }
+  function addFontSizeOption() {
+    const select = byId("socialFontSize");
+    if (!select || [...select.options].some(option => option.value === "xlarge")) return;
+    const option = document.createElement("option");
+    option.value = "xlarge";
+    option.textContent = "أكبر / Extra large";
+    select.append(option);
+  }
+  function addPreviewAndControl() {
+    const panel = byId("socialPreferences"), grid = panel?.querySelector(".social-preferences__grid");
+    if (!panel || !grid) return;
+    if (!byId("socialHidePreviews")) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "social-preferences__field";
+      const label = document.createElement("label");
+      label.className = "social-preferences__toggle";
+      label.id = "socialHidePreviewsLabel";
+      label.htmlFor = "socialHidePreviews";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.id = "socialHidePreviews";
+      checkbox.checked = localStorage.getItem(KEY) === "true";
+      const text = document.createElement("span");
+      text.textContent = "إخفاء معاينات الرسائل في قائمة المحادثات";
+      label.append(checkbox, text);
+      const help = document.createElement("small");
+      help.id = "socialHidePreviewsHelp";
+      help.textContent = "أخفِ نص آخر رسالة من قائمة المحادثات على هذا الجهاز فقط. لا يُحفظ محتوى الرسائل هنا.";
+      wrapper.append(label, help);
+      grid.append(wrapper);
+      checkbox.addEventListener("change", () => {
+        localStorage.setItem(KEY, String(checkbox.checked));
+        applyPreviewVisibility();
+      });
+    }
+    if (!byId("rgnoonNextPreview")) {
+      const preview = document.createElement("div");
+      preview.id = "rgnoonNextPreview";
+      preview.setAttribute("role", "group");
+      preview.setAttribute("aria-labelledby", "rgnoonNextPreviewTitle");
+      const copy = document.createElement("div");
+      copy.className = "rgnoon-preview-copy";
+      const title = document.createElement("strong");
+      title.id = "rgnoonNextPreviewTitle";
+      title.className = "rgnoon-preview-title";
+      title.textContent = "مرحبًا بك في RGNOON";
+      const description = document.createElement("small");
+      description.id = "rgnoonNextPreviewDescription";
+      description.className = "rgnoon-preview-description";
+      description.textContent = "المحادثات تبقى خاصة";
+      copy.append(title, description);
+      const badge = document.createElement("span");
+      badge.className = "rgnoon-preview-badge";
+      badge.setAttribute("aria-hidden", "true");
+      badge.textContent = "Aa";
+      preview.append(copy, badge);
+      const note = document.createElement("small");
+      note.id = "rgnoonNextPreviewNote";
+      note.className = "social-preferences__intro";
+      note.textContent = "تظهر هنا معاينة ثابتة لا تستخدم رسائلك أو بيانات حسابك.";
+      const fallback = document.createElement("small");
+      fallback.id = "rgnoonFontFallbackNote";
+      fallback.className = "social-preferences__intro";
+      fallback.textContent = "بدائل الخطوط: Arial يستخدم Tahoma ثم IBM Plex Sans Arabic ثم sans-serif؛ وتقليدي يستخدم Noto Naskh Arabic ثم Amiri ثم serif. لا تُحمّل خطوط من الإنترنت.";
+      grid.after(preview, note, fallback);
+    }
+  }
+  function applyPreviewVisibility() {
+    const hidden = localStorage.getItem(KEY) === "true";
+    document.body.dataset.hideConversationPreviews = String(hidden);
+    for (const selector of ["#conversationList .conversation .conv-copy > span", "#groupsList .conversation .conv-copy > span"]) {
+      document.querySelectorAll(selector).forEach(node => {
+        if (hidden) node.setAttribute("aria-hidden", "true");
+        else node.removeAttribute("aria-hidden");
+      });
+    }
+  }
+  function refreshPreview() {
+    const preview = byId("rgnoonNextPreview");
+    if (!preview) return;
+    const en = getLocale() === "en";
+    const size = byId("socialFontSize")?.value || localStorage.getItem("rgnoon.fontSize") || "normal";
+    preview.dataset.sampleSize = ["small", "normal", "large", "xlarge"].includes(size) ? size : "normal";
+    const title = byId("rgnoonNextPreviewTitle"), description = byId("rgnoonNextPreviewDescription");
+    const note = byId("rgnoonNextPreviewNote"), fallback = byId("rgnoonFontFallbackNote");
+    setTextIfChanged(title, en ? "Welcome to RGNOON" : "مرحبًا بك في RGNOON");
+    setTextIfChanged(description, en ? "Conversations stay private" : "المحادثات تبقى خاصة");
+    setTextIfChanged(note, en ? "A fixed sample appears here; it does not use your messages or account data." : "تظهر هنا معاينة ثابتة لا تستخدم رسائلك أو بيانات حسابك.");
+    setTextIfChanged(fallback, en ? "Font fallbacks: Arial uses Tahoma, then IBM Plex Sans Arabic, then sans-serif; Traditional Arabic uses Noto Naskh Arabic, then Amiri, then serif. No fonts are downloaded." : "بدائل الخطوط: Arial يستخدم Tahoma ثم IBM Plex Sans Arabic ثم sans-serif؛ وتقليدي يستخدم Noto Naskh Arabic ثم Amiri ثم serif. لا تُحمّل خطوط من الإنترنت.");
+    const hideLabel = byId("socialHidePreviewsLabel")?.querySelector("span");
+    setTextIfChanged(hideLabel, en ? "Hide message previews in conversation lists" : "إخفاء معاينات الرسائل في قائمة المحادثات");
+    const help = byId("socialHidePreviewsHelp");
+    setTextIfChanged(help, en ? "Hide last-message text in conversation lists on this device only. Message content is not saved here." : "أخفِ نص آخر رسالة من قائمة المحادثات على هذا الجهاز فقط. لا يُحفظ محتوى الرسائل هنا.");
+    const fontSelect = byId("socialFont");
+    if (fontSelect) {
+      const labels = {"arabic-ui": en ? "Arial Arabic / Arabic UI" : "Arial عربي / Arabic UI", traditional: en ? "Traditional Arabic" : "تقليدي / Traditional Arabic"};
+      for (const [value, text] of Object.entries(labels)) {
+        const option = [...fontSelect.options].find(item => item.value === value);
+        if (option) option.textContent = text;
+      }
+    }
+  }
+  function trText(node) {
+    if (!node?.isConnected || !node.parentElement || node.parentElement.closest(excluded)) return;
+    const raw = node.nodeValue.trim();
+    if (!raw) return;
+    const dict = getLocale() === "en" ? extraTranslations : reverseTranslations;
+    const translated = dict[raw];
+    if (!translated || translated === raw) return;
+    const leading = node.nodeValue.match(/^\s*/)?.[0] || "";
+    const trailing = node.nodeValue.match(/\s*$/)?.[0] || "";
+    node.nodeValue = leading + translated + trailing;
+  }
+  function translateStatic(root = document.body) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) trText(node);
+    const attrDict = getLocale() === "en" ? extraTranslations : reverseTranslations;
+    root.querySelectorAll?.("[placeholder],[title],[aria-label]").forEach(element => {
+      if (element.closest(excluded)) return;
+      for (const attribute of ["placeholder", "title", "aria-label"]) {
+        const value = element.getAttribute(attribute);
+        if (value && attrDict[value]) element.setAttribute(attribute, attrDict[value]);
+      }
+    });
+  }
+  function addFontPreferenceAdapter() {
+    if (typeof socialSetPreference !== "function" || socialSetPreference.__rgnoonNextFonts) return;
+    const original = socialSetPreference;
+    const adapted = function(kind, value) {
+      if (kind === "font" && EXTRA_FONTS.has(value)) {
+        socialFont = value;
+        localStorage.setItem("rgnoon.font", value);
+        socialTranslateUI();
+        if (typeof screen !== "undefined" && screen === "feed" && typeof loadFeed === "function") loadFeed();
+        if (typeof screen !== "undefined" && screen === "profile" && typeof renderProfile === "function") renderProfile();
+        refreshPreview();
+        return;
+      }
+      return original.apply(this, arguments);
+    };
+    adapted.__rgnoonNextFonts = true;
+    socialSetPreference = adapted;
+  }
+  function start() {
+    if (!byId("socialPreferences")) return;
+    addFontOptions();
+    addFontSizeOption();
+    addPreviewAndControl();
+    addFontPreferenceAdapter();
+    const font = byId("socialFont");
+    if (font && EXTRA_FONTS.has(socialFont)) font.value = socialFont;
+    const size = byId("socialFontSize"), savedSize = localStorage.getItem("rgnoon.fontSize");
+    if (size && savedSize && [...size.options].some(option => option.value === savedSize)) size.value = savedSize;
+    ["socialLanguage", "socialTheme", "socialFont", "socialFontSize"].forEach(id => byId(id)?.addEventListener("change", () => {
+      if (id === "socialFont" && EXTRA_FONTS.has(byId(id).value)) socialSetPreference("font", byId(id).value);
+      refreshPreview();
+    }));
+    applyPreviewVisibility();
+    refreshPreview();
+    translateStatic();
+    const listObserver = new MutationObserver(applyPreviewVisibility);
+    [byId("conversationList"), byId("groupsList")].filter(Boolean).forEach(list =>
+      listObserver.observe(list, {subtree: true, childList: true})
+    );
+    document.addEventListener("change", event => {
+      if (["socialLanguage", "socialTheme", "socialFont", "socialFontSize"].includes(event.target?.id)) {
+        translateStatic();
+        refreshPreview();
+      }
+    });
+    window.addEventListener("storage", event => { if (event.key === KEY) applyPreviewVisibility(); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, {once: true});
+  else start();
+})();
+</script>
 </body>
 </html>
