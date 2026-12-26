@@ -2152,11 +2152,10 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 })();
 </script>
 <style id="mobile-message-composer-growth">
-#messageInput{box-sizing:border-box;min-height:54px;max-height:110px;overflow-y:hidden;resize:none;line-height:1.55}
-@media(max-width:680px){#messageInput{min-height:82px;max-height:min(38vh,230px);padding-block:13px}}
+@media(max-width:680px){#messageInput{box-sizing:border-box;min-height:82px;max-height:min(38vh,230px);padding-block:13px;line-height:1.55}}
 </style>
 <script id="mobile-message-composer-autogrow">
-(()=>{const input=document.getElementById("messageInput");if(!input)return;const mobile=window.matchMedia("(max-width:680px)");function resize(){const limit=mobile.matches?Math.min(Math.floor(window.innerHeight*.38),230):110;input.style.height="auto";const natural=input.scrollHeight;const floor=mobile.matches?82:54;input.style.height=Math.min(Math.max(natural,floor),limit)+"px";input.style.overflowY=natural>limit?"auto":"hidden"}input.addEventListener("input",resize);window.addEventListener("resize",resize,{passive:true});resize()})();
+(()=>{const input=document.getElementById("messageInput");if(!input)return;const mobile=window.matchMedia("(max-width:680px)");function resize(){if(!mobile.matches){input.style.height="";input.style.overflowY="";return}const limit=Math.max(82,Math.min(Math.floor(window.innerHeight*.38),230));input.style.height="auto";const natural=input.scrollHeight;input.style.height=Math.min(Math.max(natural,82),limit)+"px";input.style.overflowY=natural>limit?"auto":"hidden"}input.addEventListener("input",resize);window.addEventListener("resize",resize,{passive:true});document.getElementById("composer")?.addEventListener("click",()=>queueMicrotask(resize));if(typeof sendText==="function"){const original=sendText;sendText=function(...args){const result=original.apply(this,args);Promise.resolve(result).then(resize,resize);return result}}if(typeof selectConversation==="function"){const original=selectConversation;selectConversation=function(...args){const result=original.apply(this,args);queueMicrotask(resize);return result}}if(window.RGNOONDrafts?.switchToActive){const original=window.RGNOONDrafts.switchToActive;window.RGNOONDrafts.switchToActive=function(...args){const result=original.apply(this,args);queueMicrotask(resize);return result}}resize()})();
 </script>
 </body>
 </html>
