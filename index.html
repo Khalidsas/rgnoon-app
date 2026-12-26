@@ -2151,5 +2151,12 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   document.getElementById("socialLanguage")?.addEventListener("change",()=>setTimeout(scan,0));scan();
 })();
 </script>
+<style id="mobile-message-composer-growth">
+#messageInput{box-sizing:border-box;min-height:54px;max-height:110px;overflow-y:hidden;resize:none;line-height:1.55}
+@media(max-width:680px){#messageInput{min-height:82px;max-height:min(38vh,230px);padding-block:13px}}
+</style>
+<script id="mobile-message-composer-autogrow">
+(()=>{const input=document.getElementById("messageInput");if(!input)return;const mobile=window.matchMedia("(max-width:680px)");function resize(){const limit=mobile.matches?Math.min(Math.floor(window.innerHeight*.38),230):110;input.style.height="auto";const natural=input.scrollHeight;const floor=mobile.matches?82:54;input.style.height=Math.min(Math.max(natural,floor),limit)+"px";input.style.overflowY=natural>limit?"auto":"hidden"}input.addEventListener("input",resize);window.addEventListener("resize",resize,{passive:true});resize()})();
+</script>
 </body>
 </html>
