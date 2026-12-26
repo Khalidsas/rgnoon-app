@@ -27,6 +27,7 @@
 .social-reactions{display:flex;gap:6px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #edf1ef;border-bottom:1px solid #edf1ef}
 .reaction{border:1px solid #e6eeea;background:#fff;border-radius:999px;padding:6px 9px;color:#62736d;font-size:12px;min-width:40px}
 .reaction:hover,.reaction.selected{border-color:#9bcfc3;background:#eaf5f1;color:#176f63}
+body[data-hide-social-counts="true"] [data-social-count="reaction"],body[data-hide-social-counts="true"] [data-social-count="view"]{display:none!important}
 .post-comments{padding-top:10px}
 .post-comments summary{cursor:pointer;color:#52776d;font-size:12px;font-weight:600}
 .post-comment-list{display:grid;gap:8px;padding:11px 0}
@@ -566,6 +567,13 @@ body[data-theme="dark"] select:focus-visible {
       <small id="sessionTimerStatus" aria-live="off">المؤقت متوقف.</small>
       <small>اختر مدة؛ يظهر تنبيه هادئ عند الانتهاء ولا يتوقف التطبيق.</small>
     </div>
+    <div class="social-preferences__field">
+      <label class="social-preferences__toggle" for="hidePostInteractionCounts">
+        <input id="hidePostInteractionCounts" type="checkbox">
+        <span>إخفاء أعداد التفاعل</span>
+      </label>
+      <small>يخفي أعداد التفاعل المعروضة فقط على هذا الجهاز؛ لا يغيّر التفاعلات الحقيقية.</small>
+    </div>
   </div>
 </section>
 <div class="privacy-banner"><span>مرفقات الرسائل غير متاحة بعد. محادثات المجموعات تظهر لأعضائها.</span></div><button class="soft-btn" id="signoutBtn">تسجيل الخروج</button></div></section>
@@ -816,7 +824,7 @@ async function socialLoadPosts(container,authorId=null,options={}){
   for(const post of posts){if(!current())return;const author=(profiles.data||[]).find(person=>person.id===post.author_id);if(!author)continue;
     const card=socialEl("article","social-post");card.id=`post-${post.id}`;card.dataset.postId=post.id;card.dataset.authorId=post.author_id;card.dataset.createdAt=post.created_at;
     const head=socialEl("div","social-post-head"),who=socialEl("button","social-post-author",`${author.display_name||author.username} · @${author.username}`);who.type="button";who.onclick=()=>socialOpenProfile(author);head.append(who,socialEl("time","social-post-time",socialSafeDate(post.created_at)));card.append(head,socialEl("p","social-post-body",post.body));
-    const postComments=(comments.data||[]).filter(comment=>comment.post_id===post.id),postReactions=(reactions.data||[]).filter(reaction=>reaction.post_id===post.id),reactionBar=socialEl("div","social-reactions");for(const emoji of socialReactions){const n=postReactions.filter(reaction=>reaction.emoji===emoji).length,mine=postReactions.some(reaction=>reaction.user_id===session.accountId&&reaction.emoji===emoji),button=socialEl("button",`reaction${mine?" selected":""}`,`${emoji} ${n||""}`);button.type="button";button.setAttribute("aria-label",emoji);button.onclick=()=>socialReact(post.id,emoji);reactionBar.append(button)}card.append(reactionBar);
+    const postComments=(comments.data||[]).filter(comment=>comment.post_id===post.id),postReactions=(reactions.data||[]).filter(reaction=>reaction.post_id===post.id),reactionBar=socialEl("div","social-reactions");for(const emoji of socialReactions){const n=postReactions.filter(reaction=>reaction.emoji===emoji).length,mine=postReactions.some(reaction=>reaction.user_id===session.accountId&&reaction.emoji===emoji),button=socialEl("button",`reaction${mine?" selected":""}`,emoji);button.type="button";button.setAttribute("aria-label",emoji);button.onclick=()=>socialReact(post.id,emoji);if(n){const count=socialEl("span","reaction-count",String(n));count.dataset.socialCount="reaction";button.append(" ",count)}reactionBar.append(button)}card.append(reactionBar);
     const details=document.createElement("details");details.className="post-comments";details.append(socialEl("summary","",`${socialT("comments")} (${postComments.length})`));const commentList=socialEl("div","post-comment-list");
     for(const comment of postComments){const commentAuthor=commentProfiles.find(person=>person.id===comment.author_id),line=socialEl("div","post-comment"),name=socialEl("button","social-text-link",commentAuthor?.display_name||commentAuthor?.username||"RGNOON");name.type="button";if(commentAuthor)name.onclick=()=>socialOpenProfile(commentAuthor);line.append(name,socialEl("span","comment-body",comment.body),socialEl("time","comment-time",socialSafeDate(comment.created_at)));commentList.append(line)}
     for(const [index,comment] of postComments.entries()){if(comment.author_id!==session.accountId)continue;const line=commentList.children[index];if(!line)continue;const remove=socialEl("button","soft-btn social-delete",socialT("deleteComment"));remove.type="button";remove.onclick=()=>socialDeleteComment(post.id,comment.id,container,authorId);line.append(remove)}
@@ -2154,6 +2162,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     "أزرق محيطي / Ocean blue":"Ocean blue","وردي هادئ / Rose":"Soft rose","حسب الجهاز / System":"Use device setting",
     "العربية / Arabic":"Arabic / العربية","English / الإنجليزية":"English","النظام / System":"System","طاهوما / Tahoma":"Tahoma","نسخ / Naskh":"Naskh",
     "مؤقت جلسة اختياري":"Optional session timer","15 دقيقة":"15 minutes","25 دقيقة":"25 minutes","45 دقيقة":"45 minutes","60 دقيقة":"60 minutes","ابدأ المؤقت":"Start timer","إلغاء المؤقت":"Cancel timer","المؤقت متوقف.":"Timer is off.","تم إلغاء المؤقت.":"Timer cancelled.","انتهى وقت الجلسة.":"Session time is up.","اختر مدة؛ يظهر تنبيه هادئ عند الانتهاء ولا يتوقف التطبيق.":"Choose a duration; a quiet alert appears at the end and the app stays open.",
+    "إخفاء أعداد التفاعل":"Hide interaction counts","يخفي أعداد التفاعل المعروضة فقط على هذا الجهاز؛ لا يغيّر التفاعلات الحقيقية.":"Hides visible interaction counts on this device only; real interactions are unchanged.",
     "المطور: خالد السلطان — khalidsayf058@gmail.com":"Developer: Khalid Al-Sultan — khalidsayf058@gmail.com","بحث محلي في المعروض فقط":"Local search · shown posts only","بحث / Search":"Search","Saved only / المحفوظات فقط":"Saved only","المحفوظات فقط / Saved only":"Saved only","عرض الكل / All posts":"All posts","All posts / عرض الكل":"All posts","نسخ النص / Copy text":"Copy text","Copy text / نسخ النص":"Copy text","حفظ محلي / Save locally":"Save locally","Save locally / حفظ محلي":"Save locally","إزالة الحفظ / Unsave":"Unsave","Unsave / إزالة الحفظ":"Unsave","الرئيسية":"Home","الرئيسية　/　المحادثات":"Home　/　Chats","الرئيسية　/　الأصدقاء":"Home　/　Friends","الرئيسية　/　المجموعات":"Home　/　Groups","الرئيسية　/　ملفي الشخصي":"Home　/　My profile","الرئيسية　/　الإعدادات":"Home　/　Settings","RGNOON — تواصل أقرب":"RGNOON — A closer connection"
   };
   const enToAr = Object.fromEntries(Object.entries(arToEn).map(([ar,en])=>[en,ar]));
@@ -2531,6 +2540,26 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   document.addEventListener("visibilitychange", () => { if (!document.hidden && readEnd()) tick(); });
   if (readEnd()) { tick(); if (readEnd()) interval = setInterval(tick, 1000); }
   else { writeEnd(0); renderIdle(); }
+})();
+</script>
+<script id="rgnoon-local-interaction-count-visibility">
+(() => {
+  const control = document.getElementById("hidePostInteractionCounts");
+  if (!control) return;
+  const key = "rgnoon.hidePostInteractionCounts";
+  function apply() {
+    const hidden = control.checked;
+    document.body.dataset.hideSocialCounts = String(hidden);
+    try { localStorage.setItem(key, String(hidden)); } catch (_) {}
+  }
+  try { control.checked = localStorage.getItem(key) === "true"; } catch (_) { control.checked = false; }
+  document.body.dataset.hideSocialCounts = String(control.checked);
+  control.addEventListener("change", apply);
+  window.addEventListener("storage", event => {
+    if (event.key !== key) return;
+    control.checked = event.newValue === "true";
+    document.body.dataset.hideSocialCounts = String(control.checked);
+  });
 })();
 </script>
 </body>
