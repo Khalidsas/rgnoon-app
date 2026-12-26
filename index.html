@@ -799,11 +799,14 @@ function socialProfileComposer(){
   const wrap=socialEl("div","profile-post-composer");const input=socialEl("textarea","field-input");input.id="profilePostBody";input.maxLength=1500;input.placeholder=socialT("postPrompt");
   const row=socialEl("div","social-composer-actions");row.append(socialEl("small","",socialT("publicPost")));const btn=socialEl("button","primary",socialT("publish"));btn.type="button";btn.onclick=()=>socialPublishPost(input,"profilePosts");row.append(btn);wrap.append(input,row);return wrap;
 }
+function socialCircleKey(accountId){return `rgnoon.circleTiers.${encodeURIComponent(accountId)}`}
+function socialReadCircles(accountId){if(!accountId)return Object.create(null);try{const data=JSON.parse(localStorage.getItem(socialCircleKey(accountId))||"{}");if(!data||Array.isArray(data)||typeof data!=="object")return Object.create(null);const result=Object.create(null);for(const [id,tier] of Object.entries(data))if(id.length<160&&(tier==="close"||tier==="colleagues"))result[id]=tier;return result}catch{return Object.create(null)}}
+function socialCircleSelect(person,session){const select=document.createElement("select");select.className="social-circle-select";const english=document.documentElement.lang==="en";select.setAttribute("aria-label",english?`Local circle for ${person.display_name||person.username}`:`الدائرة المحلية لـ ${person.display_name||person.username}`);for(const [value,ar,en] of [["public","جمهور عام","Public"],["close","مقربون","Close"],["colleagues","زملاء","Colleagues"]]){const option=document.createElement("option");option.value=value;option.textContent=english?en:ar;select.append(option)}select.value=socialReadCircles(session.accountId)[person.id]||"public";for(const name of ["click","keydown"])select.addEventListener(name,e=>e.stopPropagation());select.addEventListener("change",()=>{if(!socialSessionIsCurrent(session))return;const circles=socialReadCircles(session.accountId),old=circles[person.id]||"public";if(select.value==="public")delete circles[person.id];else circles[person.id]=select.value;try{localStorage.setItem(socialCircleKey(session.accountId),JSON.stringify(circles))}catch{select.value=old;toast(english?"Could not save circle on this device.":"تعذر حفظ الدائرة على هذا الجهاز.")}});return select}
 async function socialOpenConnections(kind,p){
   const overlay=document.getElementById("connectionsOverlay"),title=document.getElementById("connectionsTitle"),list=document.getElementById("connectionsList"),token=++socialConnectionsRequestToken,session=socialCaptureSession();if(!overlay||!socialSessionIsCurrent(session))return;const current=()=>token===socialConnectionsRequestToken&&socialSessionIsCurrent(session);
   title.textContent=kind==="friends"?socialT("friends"):socialT("followers");list.replaceChildren(emptyHTML(socialT("saving")));open("connectionsOverlay");const query=kind==="friends"?session.client.from("friendships").select("friend_id").eq("user_id",p.id):session.client.from("follows").select("follower_id").eq("followed_id",p.id);
   const {data,error}=await query.order("created_at",{ascending:false}).limit(250);if(!current())return;if(error){list.replaceChildren(emptyHTML(`تعذر تحميل القائمة: ${error.message}`));return}const ids=(data||[]).map(x=>kind==="friends"?x.friend_id:x.follower_id);if(!ids.length){list.replaceChildren(emptyHTML(kind==="friends"?socialT("noFriends"):socialT("noFollowers")));return}
-  const {data:ps,error:pe}=await session.client.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",ids);if(!current())return;if(pe){list.replaceChildren(emptyHTML(pe.message));return}list.replaceChildren();for(const person of ps||[]){const row=await socialPersonRow(person,{profile:true,relations:true});if(!current())return;list.append(row)}
+  const {data:ps,error:pe}=await session.client.from("profiles").select("id,username,display_name,avatar_path,cover_path").in("id",ids);if(!current())return;if(pe){list.replaceChildren(emptyHTML(pe.message));return}list.replaceChildren();const ownFollowers=kind==="followers"&&p.id===session.accountId;if(ownFollowers){const note=document.createElement("small");note.className="circle-scope-note";note.textContent=document.documentElement.lang==="en"?"Circles are saved on this device only and do not restrict who can see or comment on your posts.":"الدوائر محفوظة على هذا الجهاز فقط ولا تحدد من يشاهد منشوراتك أو يعلق عليها.";list.append(note)}for(const person of ps||[]){const row=await socialPersonRow(person,{profile:true,relations:true});if(!current())return;if(ownFollowers){const actions=row.querySelector(".social-row-actions");if(actions)actions.prepend(socialCircleSelect(person,session))}list.append(row)}
 }
 async function socialLoadPosts(container,authorId=null,options={}){
   if(!container)return;
@@ -1576,7 +1579,8 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 #feature20FeedScope{grid-column:1/-1;color:var(--muted);line-height:1.6}
 .feature20-counter{color:var(--muted);white-space:nowrap}
 .feature20-copy-message{align-self:flex-start;padding:4px 8px!important;font-size:10px!important}
-.social-post-footer select{max-width:100%;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px}
+.social-post-footer select,.social-circle-select{max-width:100%;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px}
+.circle-scope-note{display:block;color:var(--muted);padding:8px 4px;line-height:1.5}
 .social-post[hidden]{display:none!important}
 @media(max-width:680px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
 </style><script>
@@ -1665,7 +1669,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     search.autocomplete = "off"; search.placeholder = label("ابحث في المنشورات المحمّلة…", "Search loaded posts…");
     searchLabel.append(search);
     const filter = document.createElement("select"); filter.id = "feature20FeedFilter"; filter.setAttribute("aria-label", label("مرشح المنشورات", "Post filter"));
-    [["all", "الكل / All"], ["following", "المتابَعون / Following"], ["mine", "منشوراتي / Mine"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; filter.append(option); });
+    [["all", "الكل / All"], ["close", "المقربون محليًا / Close on this device"], ["following", "المتابَعون / Following"], ["mine", "منشوراتي / Mine"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; filter.append(option); });
     const order = document.createElement("select"); order.id = "feature20FeedOrder"; order.setAttribute("aria-label", label("ترتيب المنشورات المحمّلة", "Order loaded posts"));
     [["newest", "الأحدث / Newest"], ["oldest", "الأقدم / Oldest"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; order.append(option); });
     const saved = document.createElement("button"); saved.type = "button"; saved.id = "feature20SavedOnly"; saved.className = "soft-btn";
@@ -1720,13 +1724,14 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     });
     const term = feedSearch.trim().toLocaleLowerCase();
     const categoryMap = readSavedCategories(user?.id);
+    const localCircles = typeof socialReadCircles === "function" ? socialReadCircles(user?.id) : Object.create(null);
     let shown = 0;
     for (const card of cards) {
       const id = card.dataset.postId || "", author = card.dataset.authorId || "";
       const body = card.querySelector(".social-post-body")?.textContent || "";
       const authorText = card.querySelector(".social-post-author")?.textContent || "";
       const matchesSearch = !term || `${body} ${authorText}`.toLocaleLowerCase().includes(term);
-      const matchesFilter = feedFilter === "all" || (feedFilter === "mine" ? author === user?.id : feedFilter === "following" && followedIds?.has(author));
+      const matchesFilter = feedFilter === "all" || (feedFilter === "mine" ? author === user?.id : feedFilter === "close" ? localCircles[author] === "close" : feedFilter === "following" && followedIds?.has(author));
       const matchesSaved = !savedOnly || savedIds.has(id);
       const matchesCategory = !savedOnly || savedCategoryFilter === "all" || (categoryMap[id] || "later") === savedCategoryFilter;
       card.hidden = !(matchesSearch && matchesFilter && matchesSaved && matchesCategory);
