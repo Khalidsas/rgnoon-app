@@ -1569,6 +1569,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 #feature20FeedScope{grid-column:1/-1;color:var(--muted);line-height:1.6}
 .feature20-counter{color:var(--muted);white-space:nowrap}
 .feature20-copy-message{align-self:flex-start;padding:4px 8px!important;font-size:10px!important}
+.social-post-footer select{max-width:100%;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px}
 .social-post[hidden]{display:none!important}
 @media(max-width:680px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
 </style><script>
@@ -1579,10 +1580,12 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   const langIsEn = () => document.documentElement.lang === "en";
   const label = (ar, en) => langIsEn() ? en : ar;
   const savedKey = accountId => `rgnoon.savedPostIds.${encodeURIComponent(accountId)}`;
+  const savedCategoryKey = accountId => `rgnoon.savedPostCategories.${encodeURIComponent(accountId)}`;
+  const savedCategories = [["learn", "تعلم سريع / Quick learning"], ["tool", "أداة مفيدة / Useful tool"], ["later", "قراءة لاحقًا / Read later"]];
   const postDrafts = new Map(); // memory-only; never persisted
   let currentDraftOwner = null;
   let savedIds = new Set();
-  let feedSearch = "", feedFilter = "all", feedOrder = "newest", savedOnly = false;
+  let feedSearch = "", feedFilter = "all", feedOrder = "newest", savedOnly = false, savedCategoryFilter = "all";
   let followedIds = null, followedOwner = null, loadingFollowed = false, publishBusy = false;
 
   function readSavedIds(accountId) {
@@ -1596,6 +1599,27 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     if (!accountId) return;
     try { localStorage.setItem(savedKey(accountId), JSON.stringify([...ids])); }
     catch { if (typeof toast === "function") toast(label("تعذر حفظ قائمة المعرفات محليًا.", "Could not save IDs locally.")); }
+  }
+  function readSavedCategories(accountId) {
+    const result = Object.create(null);
+    if (!accountId) return result;
+    try {
+      const value = JSON.parse(localStorage.getItem(savedCategoryKey(accountId)) || "{}");
+      if (!value || Array.isArray(value) || typeof value !== "object") return result;
+      for (const [id, category] of Object.entries(value)) {
+        if (id.length < 160 && savedCategories.some(([name]) => name === category)) result[id] = category;
+      }
+    } catch {}
+    return result;
+  }
+  function writeSavedCategories(accountId, categories) {
+    if (!accountId) return;
+    try { localStorage.setItem(savedCategoryKey(accountId), JSON.stringify(categories)); }
+    catch { if (typeof toast === "function") toast(label("تعذر حفظ التصنيف على هذا الجهاز.", "Could not save the category on this device.")); }
+  }
+  function addCategoryOptions(select, includeAll = false) {
+    if (includeAll) { const option = document.createElement("option"); option.value = "all"; option.textContent = "كل المحفوظات / All saved"; select.append(option); }
+    for (const [value, text] of savedCategories) { const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option); }
   }
   function copyText(text) {
     const value = String(text || "");
@@ -1638,8 +1662,9 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     const order = document.createElement("select"); order.id = "feature20FeedOrder"; order.setAttribute("aria-label", label("ترتيب المنشورات المحمّلة", "Order loaded posts"));
     [["newest", "الأحدث / Newest"], ["oldest", "الأقدم / Oldest"]].forEach(([value, text]) => { const option = document.createElement("option"); option.value = value; option.textContent = text; order.append(option); });
     const saved = document.createElement("button"); saved.type = "button"; saved.id = "feature20SavedOnly"; saved.className = "soft-btn";
+    const categories = document.createElement("select"); categories.id = "feature20SavedCategory"; categories.setAttribute("aria-label", label("تصنيف المحفوظات على هذا الجهاز", "Saved category on this device")); addCategoryOptions(categories, true); categories.hidden = !savedOnly;
     const status = document.createElement("small"); status.id = "feature20FeedScope"; status.setAttribute("aria-live", "polite");
-    toolbar.append(searchLabel, filter, order, saved, status);
+    toolbar.append(searchLabel, filter, order, saved, categories, status);
     composer.append(toolbar);
     search.addEventListener("input", () => { feedSearch = search.value; applyFeedView(); });
     filter.addEventListener("change", async () => {
@@ -1649,7 +1674,8 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       applyFeedView();
     });
     order.addEventListener("change", () => { feedOrder = order.value; applyFeedView(); });
-    saved.addEventListener("click", () => { savedOnly = !savedOnly; updateSavedModeButton(); if(savedOnly){savedIds=readSavedIds(user?.id);loadFeed()} else applyFeedView(); });
+    saved.addEventListener("click", () => { savedOnly = !savedOnly; savedCategoryFilter = "all"; categories.value = "all"; categories.hidden = !savedOnly; updateSavedModeButton(); savedIds=readSavedIds(user?.id); loadFeed(); });
+    categories.addEventListener("change", () => { savedCategoryFilter = categories.value; applyFeedView(); });
     updateSavedModeButton();
     input.addEventListener("input", () => { if (currentDraftOwner) postDrafts.set(currentDraftOwner, input.value); updateDraftCounter(); });
     const meta = composer.querySelector(".social-composer-actions");
@@ -1686,6 +1712,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       return feedOrder === "oldest" ? delta : -delta;
     });
     const term = feedSearch.trim().toLocaleLowerCase();
+    const categoryMap = readSavedCategories(user?.id);
     let shown = 0;
     for (const card of cards) {
       const id = card.dataset.postId || "", author = card.dataset.authorId || "";
@@ -1694,22 +1721,25 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       const matchesSearch = !term || `${body} ${authorText}`.toLocaleLowerCase().includes(term);
       const matchesFilter = feedFilter === "all" || (feedFilter === "mine" ? author === user?.id : feedFilter === "following" && followedIds?.has(author));
       const matchesSaved = !savedOnly || savedIds.has(id);
-      card.hidden = !(matchesSearch && matchesFilter && matchesSaved);
+      const matchesCategory = !savedOnly || savedCategoryFilter === "all" || (categoryMap[id] || "later") === savedCategoryFilter;
+      card.hidden = !(matchesSearch && matchesFilter && matchesSaved && matchesCategory);
       if (!card.hidden) shown++;
       let save = card.querySelector("[data-feature20-save]");
       if (!save) {
         save = document.createElement("button"); save.type = "button"; save.className = "soft-btn social-action"; save.dataset.feature20Save = "true";
         save.addEventListener("click", () => {
           const postId = card.dataset.postId; if (!user?.id || !postId) return;
-          if (savedIds.has(postId)) savedIds.delete(postId); else savedIds.add(postId);
-          writeSavedIds(user.id, savedIds); updateSaveLabel(save, postId);
-          if (savedOnly && !savedIds.has(postId)) applyFeedView();
+          if (savedIds.has(postId)) { savedIds.delete(postId); const categories = readSavedCategories(user.id); delete categories[postId]; writeSavedCategories(user.id, categories); } else savedIds.add(postId);
+          writeSavedIds(user.id, savedIds); applyFeedView();
         });
         const copy = document.createElement("button"); copy.type = "button"; copy.className = "soft-btn social-action"; copy.dataset.feature20CopyPost = "true";
         copy.addEventListener("click", () => copyWithNotice(card.querySelector(".social-post-body")?.textContent || ""));
-        const footer = card.querySelector(".social-post-footer"); footer?.prepend(save, copy);
+        const category = document.createElement("select"); category.dataset.feature20Category = "true"; category.setAttribute("aria-label", label("تصنيف المنشور المحفوظ على هذا الجهاز", "Saved post category on this device")); addCategoryOptions(category);
+        category.addEventListener("change", () => { const postId = card.dataset.postId; if (!user?.id || !postId || !savedIds.has(postId)) return; const categories = readSavedCategories(user.id); categories[postId] = category.value; writeSavedCategories(user.id, categories); applyFeedView(); });
+        const footer = card.querySelector(".social-post-footer"); footer?.prepend(save, category, copy);
       }
       updateSaveLabel(save, id);
+      const category = card.querySelector("[data-feature20-category]"); if (category) { category.hidden = !savedIds.has(id); category.value = categoryMap[id] || "later"; }
       const copy = card.querySelector("[data-feature20-copy-post]"); if (copy) copy.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص");
       list.append(card);
     }
@@ -1734,6 +1764,8 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     document.querySelectorAll("[data-feature20-copy-message]").forEach(button => button.textContent = label("نسخ الرسالة / Copy message", "Copy message / نسخ الرسالة"));
     document.querySelectorAll("[data-feature20-copy-post]").forEach(button => button.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص"));
     document.querySelectorAll("[data-feature20-save]").forEach(button => updateSaveLabel(button, button.closest(".social-post")?.dataset.postId));
+    byId("feature20SavedCategory")?.setAttribute("aria-label", label("تصنيف المحفوظات على هذا الجهاز", "Saved category on this device"));
+    document.querySelectorAll("[data-feature20-category]").forEach(select => select.setAttribute("aria-label", label("تصنيف المنشور المحفوظ على هذا الجهاز", "Saved post category on this device")));
     updateSavedModeButton(); updateDraftCounter();
   }
 
