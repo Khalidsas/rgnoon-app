@@ -626,7 +626,7 @@ function validateStoryFile(f){const image=["image/jpeg","image/png","image/webp"
 function openStoryUpload(){if(!requireClient())return;$("storyFile").value="";$("storyCaption").value="";$("storyPreviewArea").replaceChildren();$("storyPreviewArea").style.display="none";open("storyUploadOverlay")}
 async function publishStory(){if(!requireClient())return;const f=$("storyFile").files?.[0];if(!f){toast("اختر صورة أو فيديو أولًا.");return}let type;try{type=await validateStoryFile(f)}catch(e){toast(e.message);return}const path=`stories/${user.id}/${crypto.randomUUID()}.${type==="image"?(f.type.split("/")[1]==="jpeg"?"jpg":f.type.split("/")[1]):(f.type==="video/quicktime"?"mov":f.type.split("/")[1])}`;const pr=$("storyProgress");pr.style.display="block";pr.querySelector("i").style.width="35%";const up=await sb.storage.from("rgnoon-media").upload(path,f,{contentType:f.type,upsert:false});if(up.error){pr.style.display="none";toast(`لم تُرفع القصة: ${up.error.message}`);return}pr.querySelector("i").style.width="75%";const {error}=await sb.from("stories").insert({user_id:user.id,media_path:path,media_type:type,caption:$("storyCaption").value.trim(),expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});if(error){await sb.storage.from("rgnoon-media").remove([path]);pr.style.display="none";toast(`لم تُنشر القصة؛ أزيل الملف المرفوع: ${error.message}`);return}pr.querySelector("i").style.width="100%";pr.style.display="none";close("storyUploadOverlay");toast("نُشرت القصة وستنتهي خلال 24 ساعة.");await loadStories()}
 async function loadAnnouncement(){const box=$("announcementBanner");if(!box||!sb)return;const now=new Date().toISOString();const {data,error}=await sb.from("admin_announcements").select("id,title,body,starts_at,ends_at").eq("active",true).or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gt.${now}`).order("created_at",{ascending:false}).limit(1);if(error){box.style.display="flex";box.textContent=`تعذر تحميل إعلان الإدارة: ${error.message}`;return}if(!data?.length){box.style.display="none";return}const a=data[0];box.replaceChildren();const strong=document.createElement("b");strong.textContent=a.title;const span=document.createElement("span");span.textContent=a.body;box.append(strong,span);box.style.display="flex"}
-function showScreen(name){screen=name;document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.screen===name));const layout=q(".layout");layout.style.display=name==="messages"?"grid":"none";$("privacyBanner").style.display=name==="messages"?"flex":"none";q(".stories-card").style.display=name==="messages"?"block":"none";$("peopleScreen").classList.toggle("active",name==="people");$("groupsScreen").classList.toggle("active",name==="groups");$("profileScreen").classList.toggle("active",name==="profile");$("settingsScreen").classList.toggle("active",name==="settings");const title={messages:"المحادثات",people:"الأصدقاء",groups:"المجموعات",profile:"ملفي الشخصي",settings:"الإعدادات"}[name]||"المحادثات";$("pageTitle").textContent=title;$("crumb").textContent="الرئيسية　/　"+title;$("newChatBtn").style.display=name==="messages"||name==="people"?"inline-flex":"none";if(name==="profile"&&profile)renderProfile();if(name==="people"&&user&&$("searchPeople").value.trim().length>=2)loadPeople($("searchPeople").value);if(name==="groups")$("groupsList").replaceChildren(emptyHTML("المجموعات غير منفذة","هذه النسخة تدعم المحادثات الفردية فقط."))}
+function showScreen(name){screen=name;document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.screen===name));const layout=q(".layout");layout.style.display=name==="messages"?"grid":"none";$("privacyBanner").style.display=name==="messages"?"flex":"none";q(".stories-card").style.display=name==="messages"?"block":"none";$("peopleScreen").classList.toggle("active",name==="people");$("groupsScreen").classList.toggle("active",name==="groups");$("profileScreen").classList.toggle("active",name==="profile");$("settingsScreen").classList.toggle("active",name==="settings");socialTranslateScreenHeading();$("newChatBtn").style.display=name==="messages"||name==="people"?"inline-flex":"none";if(name==="profile"&&profile)renderProfile();if(name==="people"&&user&&$("searchPeople").value.trim().length>=2)loadPeople($("searchPeople").value);if(name==="groups")$("groupsList").replaceChildren(emptyHTML("المجموعات غير منفذة","هذه النسخة تدعم المحادثات الفردية فقط."))}
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>close(b.dataset.close)));overlayIds.forEach(id=>$(id).addEventListener("click",e=>{if(e.target.id===id)close(id)}));document.addEventListener("keydown",e=>{if(e.key==="Escape")overlayIds.forEach(id=>{if(id!=="authOverlay"||!recoveryMode)close(id)})});
 $("helpBtn").onclick=()=>open("setupOverlay");$("moreBtn").onclick=()=>open("setupOverlay");$("authClose").onclick=()=>recoveryMode?toast("أكمل تعيين كلمة المرور قبل إغلاق هذه النافذة."):close("authOverlay");$("dismissPrivacy").onclick=()=>$("privacyBanner").remove();
 $("switchAuth").onclick=()=>{if(recoveryMode)return;mode=mode==="login"?"register":"login";$("nameField").style.display=mode==="register"?"block":"none";$("authTitle").textContent=mode==="login"?"أهلًا بعودتك":"أنشئ حسابك";$("authSub").textContent=mode==="login"?"سجّل الدخول لتتابع محادثاتك وأصدقاءك.":"سجّل باسمك وبريدك الإلكتروني للبدء.";$("authSubmit").textContent=mode==="login"?"تسجيل الدخول":"إنشاء الحساب";$("switchText").textContent=mode==="login"?"ليس لديك حساب؟":"لديك حساب بالفعل؟";$("switchAuth").textContent=mode==="login"?"إنشاء حساب":"تسجيل الدخول";$("forgotBtn").style.visibility=mode==="login"?"visible":"hidden";$("authPassword").autocomplete=mode==="login"?"current-password":"new-password";$("authError").textContent=""};
@@ -669,6 +669,16 @@ const socialLocaleText = {
   en: {feed:"Posts", friends:"Friends", followers:"Followers", peopleHint:"Search accounts; tap an account to open a direct conversation.", publish:"Publish", postPrompt:"What would you like to share?", publicPost:"Your post is visible to signed-in RGNOON users.", emptyFeed:"No posts yet", emptyFeedHint:"Be the first to share a post.", addFriend:"Add friend", removeFriend:"Remove friend", follow:"Follow", unfollow:"Unfollow", profile:"Profile", message:"Message", comments:"Comments", writeComment:"Write a comment…", comment:"Comment", share:"Share", shared:"Post link copied.", noFriends:"Your friends list is empty for now.", noFollowers:"No followers yet.", settings:"App settings", language:"App language", theme:"Theme", font:"Font", light:"Light", dark:"Dark", sage:"Calm green", saving:"Saving…", session:"Sign in to view and interact with posts.", postLimit:"Write a post between 1 and 1500 characters.", commentLimit:"Write a comment between 1 and 500 characters.", countsFriends:"friends", countsFollowers:"followers", English:"English", Arabic:"العربية", name:"Display name", username:"Username", chatOpen:"Tap an account to open a conversation."}
 };
 function socialT(key){return (socialLocaleText[socialLocale]||socialLocaleText.ar)[key]||socialLocaleText.ar[key]||key}
+const socialScreenHeadings={
+  ar:{messages:"المحادثات",feed:"المنشورات",people:"الأصدقاء",groups:"المجموعات",profile:"ملفي الشخصي",settings:"الإعدادات"},
+  en:{messages:"Chats",feed:"Posts",people:"Friends",groups:"Groups",profile:"My profile",settings:"Settings"}
+};
+function socialTranslateScreenHeading(){
+  const title=(socialScreenHeadings[socialLocale]||socialScreenHeadings.ar)[screen];
+  if(!title)return;
+  $("pageTitle").textContent=title;
+  $("crumb").textContent=(socialLocale==="en"?"Home":"الرئيسية")+"　/　"+title;
+}
 function socialEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function socialSafeDate(value){try{return new Date(value).toLocaleString(socialLocale==="en"?"en-US":"ar",{dateStyle:"medium",timeStyle:"short"})}catch{return ""}}
 function socialVisibleError(container,message){container.replaceChildren();container.append(emptyHTML(message));}
@@ -691,7 +701,7 @@ function socialTranslateUI(){
   const th=document.getElementById("socialThemeLabel");if(th)th.textContent=socialT("theme");
   const ft=document.getElementById("socialFontLabel");if(ft)ft.textContent=socialT("font");
   const fTitle=document.getElementById("friendsTitle");if(fTitle)fTitle.textContent=socialT("friends");
-  const title=document.getElementById("pageTitle");if(title&&screen==="feed")title.textContent=socialT("feed");
+  socialTranslateScreenHeading();
 }
 function socialSetPreference(kind,value){
   if(kind==="language")socialLocale=value==="en"?"en":"ar";
@@ -1269,41 +1279,57 @@ initClient();
     "المحادثات":"Chats","مساحة تواصل أقرب":"A closer place to connect","متصل بحسابك":"Connected to your account","غير مسجل الدخول":"Signed out","يلزم إعداد الاتصال":"Connection setup required","المساعدة":"Help","الحساب":"Account","الرئيسية":"Home","القصص":"Stories","صور وفيديو تظل ظاهرة حتى 24 ساعة":"Photos and videos stay visible for up to 24 hours","إضافة قصة":"Add a story","قصتك":"Your story","محادثاتك":"Your conversations","محادثة جديدة":"New conversation","ابحث في المحادثات":"Search conversations","الكل":"All","غير مقروءة (غير متاحة)":"Unread (unavailable)","المجموعات":"Groups","الملف الشخصي":"Profile","ابدأ بتسجيل الدخول، ثم ابحث عن الأشخاص وشارك القصص التي تختارها.":"Sign in to find people and share stories.","اختر محادثة لبدء المراسلة":"Choose a conversation to start messaging","اختر محادثة":"Choose a conversation","ستظهر رسائلك عند اختيار محادثة.":"Your messages will appear here when you choose a conversation.","تواصل أقرب":"A closer connection","محادثاتك وقصصك في مساحة واحدة.":"Your conversations and stories in one place.","المنشورات":"Posts","الأصدقاء":"Friends","ملفي":"My profile","الإعدادات":"Settings","المحادثة الفردية":"Direct message","الرئيسية　/　المحادثات":"Home　/　Chats","ابحث عن الحسابات؛ اضغط على الحساب لفتح محادثة مباشرة.":"Search accounts; tap one to open a direct conversation.","ابحث عن حساب أو صديق":"Search accounts or friends","ابحث عن حساب أو صديق":"Search accounts or friends","سجّل الدخول لعرض الأشخاص":"Sign in to see people","منشورك ظاهر لمستخدمي RGNOON المسجلين.":"Your post is visible to signed-in RGNOON users.","ما الذي تود مشاركته؟":"What would you like to share?","نشر":"Publish","مجموعات خاصة من شخصين إلى 1000 عضو":"Private groups for 2 to 1,000 members","إنشاء مجموعة":"Create a group","لا توجد مجموعات بعد":"No groups yet","أنشئ مجموعة خاصة من شخصين إلى 1000 عضو.":"Create a private group for 2 to 1,000 members.","ملفي الشخصي":"My profile","عدّل الاسم والخلفية التي تظهر للآخرين":"Edit the name and cover others see","تعديل خلفية الملف الشخصي":"Edit profile cover","الخصوصية والحساب":"Privacy and account","إعدادات التطبيق":"App settings","خصّص لغة الواجهة وألوانها والخط على هذا الجهاز.":"Customize the interface language, colors, and font on this device.","لغة التطبيق":"App language","الثيم":"Theme","الخط":"Font","فاتح / Light":"Light","داكن / Dark":"Dark","أخضر هادئ / Calm green":"Calm green","أزرق محيطي / Ocean blue":"Ocean blue","وردي هادئ / Rose":"Soft rose","حسب الجهاز / System":"Use device setting","النظام / System":"System","طاهوما / Tahoma":"Tahoma","نسخ / Naskh":"Naskh","الإنجليزية":"English","العربية":"Arabic","الترجمة المتاحة جزئية، ويمكنك تغييرها في أي وقت.":"Some interface text may remain untranslated. Change this anytime.","يتغير مظهر الواجهة مع الاحتفاظ باختيارك على هذا الجهاز.":"Your choice is saved on this device.","اختر الخط الأنسب لسهولة القراءة.":"Choose the font that is easiest to read.","تنبيه الأمان:":"Security notice:","الاتصال يستخدم Supabase anon؛ تعتمد حماية البيانات على تفعيل سياسات RLS في المشروع. لا تشارك بيانات حساسة عبر جهاز غير موثوق.":"This connection uses the Supabase public key. Data access relies on the project's RLS policies. Avoid sharing sensitive information on untrusted devices.","إخفاء":"Dismiss","المحادثات":"Chats","الأشخاص":"People","الملف الشخصي":"Profile","مراسلة":"Message","إضافة صديق":"Add friend","إزالة صديق":"Remove friend","متابعة":"Follow","إلغاء المتابعة":"Unfollow","المتابعون":"Followers","التعليقات":"Comments","اكتب تعليقًا…":"Write a comment…","تعليق":"Comment","مشاركة":"Share","تم نسخ رابط المنشور.":"Post link copied.","لا توجد منشورات بعد":"No posts yet","كن أول من يشارك منشورًا.":"Be the first to share a post.","قائمة الأصدقاء فارغة بعد.":"Your friends list is empty for now.","لا يوجد متابعون بعد.":"No followers yet.","سجّل الدخول لعرض المنشورات والتفاعل معها.":"Sign in to see and interact with posts.","اكتب منشورًا من 1 إلى 1500 حرفًا.":"Write a post between 1 and 1,500 characters.","اكتب تعليقًا من 1 إلى 500 حرف.":"Write a comment between 1 and 500 characters.","صديقًا":"friends","متابعًا":"followers","اسم المستخدم":"Username","الاسم الظاهر":"Display name","اضغط على الحساب لفتح المحادثة.":"Tap an account to open a conversation.","حذف المنشور":"Delete post","حذف التعليق":"Delete comment","هل تريد حذف هذا المنشور؟ لا يمكن التراجع عن الحذف.":"Delete this post? This cannot be undone.","هل تريد حذف هذا التعليق؟ لا يمكن التراجع عن الحذف.":"Delete this comment? This cannot be undone.","تم حذف المنشور.":"Post deleted.","تم حذف التعليق.":"Comment deleted.","تعذر الحذف":"Could not delete","تعذر الحذف؛ ربما حُذف العنصر أو لا تملك صلاحية حذفه.":"Could not delete; it may be gone or you may not have permission.","المجموعات غير منفذة":"Groups are unavailable","هذه النسخة تدعم المحادثات الفردية فقط.":"This version only supports direct messages.","اكتب حرفين على الأقل للبحث":"Type at least two characters to search","ستظهر حسابات RGNOON الحقيقية فقط.":"Only real RGNOON accounts will appear.","لا توجد حسابات مطابقة.":"No matching accounts found.","تسجيل الدخول":"Sign in","إنشاء حساب":"Create account","أهلًا بعودتك":"Welcome back","أنشئ حسابك":"Create your account","البريد الإلكتروني":"Email address","كلمة المرور":"Password","نسيت كلمة المرور؟":"Forgot password?","ليس لديك حساب؟":"Don't have an account?","لديك حساب بالفعل؟":"Already have an account?","تحقق من بريدك لتأكيد الحساب.":"Check your email to confirm your account.","اكتب رسالة...":"Write a message…","اختر صورة أو فيديو. تظهر القصة لمدة 24 ساعة.":"Choose a photo or video. Stories remain for 24 hours.","تعليق (اختياري)":"Caption (optional)","حفظ التغييرات":"Save changes","تم حفظ الملف الشخصي.":"Profile saved.","تسجيل الخروج":"Sign out","إرفاق صورة أو فيديو (غير متاح)":"Attach photo or video (unavailable)","ابدأ محادثة فردية":"Start a direct conversation","محادثة فردية":"Direct conversation","المحادثات غير متاحة":"Conversations unavailable","لا توجد رسائل بعد":"No messages yet","أرسل رسالة نصية لبدء المحادثة.":"Send a text message to start the conversation.","لا توجد مجموعات بعد":"No groups yet","مجموعة خاصة":"Private group","أعضاء":"members","اختر أشخاصًا حقيقيين لإضافتهم.":"Choose real accounts to add.","اسم المجموعة":"Group name","حسنًا":"OK","إلغاء":"Cancel","حفظ":"Save","موافق":"OK","تحديث":"Refresh","المستخدمون":"Users","إدارة":"Administration","ملف":"Profile","الواجهة":"Interface","إعدادات التطبيق":"App settings","اللغة":"Language","الثيم":"Theme","خط الواجهة":"Interface font","حجم الخط":"Text size","كثافة العرض":"Display density","تقليل الحركة":"Reduce motion","تباين مرتفع":"High contrast","استعادة الافتراضي":"Restore defaults","تطبق الإعدادات على هذا الجهاز فقط.":"These preferences apply to this device only.","صغير":"Small","متوسط":"Medium","كبير":"Large","مريح":"Comfortable","مضغوط":"Compact","لا":"No","نعم":"Yes","فاتح":"Light","داكن":"Dark","تلقائي":"Automatic","النظام":"System","تطبيق تواصل سهل ومريح واكثر امان وخصوصية":"Simple, comfortable, safer and more private communication","هذه الواجهة تعرض حسابات حقيقية فقط.":"This interface shows real accounts only.","تم إنشاء المجموعة وإضافة الأعضاء المختارين.":"The group was created and selected members were added.","سجّل الدخول لعرض مجموعاتك.":"Sign in to see your groups.","اكتب حرفين على الأقل للبحث.":"Type at least two characters to search.","البحث يطابق الملفات الشخصية الحقيقية فقط.":"Search matches real profiles only.","ابحث عن أعضاء حقيقيين":"Search real accounts","ابحث عن أعضاء حقيقيين":"Search real accounts","الحد الأقصى 1000 عضو شاملًا منشئ المجموعة.":"The maximum is 1,000 members, including the creator.","المجموعة تحتاج عضوًا آخر على الأقل وبحد أقصى 1000 شاملًا المنشئ.":"A group needs at least one other member and can have up to 1,000 members including its creator.","أرسل رسالة نصية إلى أعضاء المجموعة.":"Send a text message to group members.","اضغط على الحساب لفتح المحادثة مباشرة.":"Tap an account to open a direct conversation.","إضافة صديق":"Add friend","متابعة":"Follow","الملف الشخصي":"Profile","المزيد":"More","ملفي الشخصي":"My profile","المنشور ظاهر للمستخدمين المسجلين":"Visible to signed-in users","إعدادات اللغة والمظهر":"Language and appearance settings","بلا تسجيل":"Continue as guest","دون تسجيل":"Continue as guest","اسم المستخدم (بالإنجليزية)":"Username (English letters)","كيف يظهر اسمك للآخرين؟":"How others see your name","اسم المستخدم":"Username","ابدأ مع شخص يستخدم RGNOON. لن تظهر ردود أو حسابات تجريبية.":"Start with a real RGNOON user. No sample accounts or replies are shown.","أرسل رسالة نصية لبدء المحادثة.":"Send a text message to start the conversation.","لا تُعرض بيانات افتراضية.":"No sample data is shown.","لا توجد بيانات بعد":"No data yet","عرض مجموعاتك":"View your groups","مجموعات":"Groups","التطبيق":"App","إعدادات المظهر":"Appearance settings","السمة":"Theme","تم تحديث الملف الشخصي.":"Profile updated.","مجموعات خاصة":"Private groups","الخصوصية":"Privacy","الحساب":"Account","إضافة":"Add","إرسال":"Send","بحث":"Search","حساب":"Account","اختر":"Choose","العودة":"Back","مغلق":"Closed","أصدقاء الجامعة":"University friends","تفضيلات العرض":"Display preferences","إعدادات القراءة":"Reading settings","اللغة والثيم والخط":"Language, theme and font","تمت استعادة الإعدادات الافتراضية.":"Default settings restored.","اختر الإعدادات المناسبة لك":"Choose the settings that work for you","قد تبقى بعض النصوص بالعربية.":"Some text may remain in Arabic."
   };
   const reverse = Object.fromEntries(Object.entries(dict).map(([ar,en]) => [en,ar]));
-  const textState = new WeakMap(), attrState = new WeakMap();
-  const excluded = ".message-bubble,.social-post-body,.comment-body,.story-caption,.story-name,.mini-avatar,.conv-copy,.social-post-author,.comment-input,[data-no-translate]";
+  const excluded = "#pageTitle,.crumb,.message-bubble,.social-post-body,.comment-body,.story-caption,.story-name,.mini-avatar,.conv-copy,.social-post-author,.comment-input,[data-no-translate]";
   const attrNames = ["placeholder","title","aria-label"];
-  function trText(node) {
-    if (!node?.isConnected || !node.parentElement || node.parentElement.closest(excluded)) return;
-    const raw = node.nodeValue, old = textState.get(node);
-    if (old && raw === old.last && old.locale === socialLocale) return;
-    let base = old?.base;
-    if (!base || raw !== old.last) {
-      base = raw;
-      const trimmed = raw.trim();
-      if (socialLocale === "en" && reverse[trimmed]) base = raw.replace(trimmed, reverse[trimmed]);
-    }
-    const trimmed = base.trim();
-    const next = socialLocale === "en" && dict[trimmed] ? base.replace(trimmed, dict[trimmed]) : base;
-    textState.set(node, {base,last:next,locale:socialLocale});
-    if (next !== raw) node.nodeValue = next;
+  // Snapshot only lexical UI copy present at initialization. Later-created or
+  // repurposed nodes (profiles, posts, messages, announcements, etc.) are never
+  // enrolled by a MutationObserver or a subsequent preference change.
+  const staticText = new Map(), staticAttrs = new Map();
+  let staticSnapshotReady = false;
+  function translationPair(value) {
+    const key = value.trim();
+    if (dict[key]) return [key, dict[key]];
+    if (reverse[key]) return [reverse[key], key];
+    return null;
   }
-  function trAttrs(el) {
-    if (!el?.isConnected || el.closest?.(excluded)) return;
-    let saved = attrState.get(el); if (!saved) { saved = {}; attrState.set(el,saved); }
-    for (const name of attrNames) {
-      if (!el.hasAttribute(name)) continue;
-      const raw = el.getAttribute(name), old = saved[name]; if (old && raw === old.last && old.locale === socialLocale) continue;
-      let base = old?.base;
-      if (!base || raw !== old.last) { base=raw; if (socialLocale === "en" && reverse[raw]) base=reverse[raw]; }
-      const next = socialLocale === "en" ? (dict[base]||base) : base;
-      saved[name]={base,last:next,locale:socialLocale}; if(next!==raw)el.setAttribute(name,next);
-    }
-  }
-  function translateTree(root=document.body) {
+  function captureStaticCopy(root=document.body) {
     const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-    let node; while((node=walker.nextNode())) trText(node);
-    if(root.nodeType===1) trAttrs(root);
-    root.querySelectorAll?.("*").forEach(trAttrs);
+    let node;
+    while((node=walker.nextNode())) {
+      if(!node.parentElement || node.parentElement.closest(excluded)) continue;
+      const pair=translationPair(node.nodeValue);
+      if(pair) staticText.set(node,{original:node.nodeValue,ar:pair[0],en:pair[1]});
+    }
+    const elements=root.nodeType===1?[root,...root.querySelectorAll("*")]:[...root.querySelectorAll("*")];
+    for(const el of elements) {
+      if(el.closest?.(excluded)) continue;
+      for(const name of attrNames) {
+        const value=el.getAttribute(name),pair=value&&translationPair(value);
+        if(pair) staticAttrs.set(`${name}\u0000${staticAttrs.size}`,{el,name,original:value,ar:pair[0],en:pair[1]});
+      }
+    }
+  }
+  function applyStaticCopy() {
+    for(const [node,item] of staticText) {
+      if(!node.isConnected) continue;
+      const raw=node.nodeValue,trimmed=raw.trim();
+      if(trimmed!==item.ar && trimmed!==item.en) continue;
+      const next=socialLocale==="en"?item.en:item.ar;
+      const leading=raw.match(/^\s*/)?.[0]||"",trailing=raw.match(/\s*$/)?.[0]||"";
+      const value=leading+next+trailing;
+      if(raw!==value) node.nodeValue=value;
+    }
+    for(const {el,name,ar,en} of staticAttrs.values()) {
+      if(!el.isConnected) continue;
+      const raw=el.getAttribute(name);
+      if(raw!==ar && raw!==en) continue;
+      const next=socialLocale==="en"?en:ar;
+      if(raw!==next) el.setAttribute(name,next);
+    }
+  }
+  function translateTree() {
+    if(!staticSnapshotReady) { captureStaticCopy(); staticSnapshotReady=true; }
+    applyStaticCopy();
   }
   function applyAppearance() {
     const auto = socialTheme === "system";
@@ -1357,8 +1383,6 @@ initClient();
   Object.assign(dict,{"استعادة الإعدادات الافتراضية / Restore defaults":"Restore defaults","عرض مضغوط / Compact layout":"Compact layout","تقليل الحركة / Reduce motion":"Reduce motion","تباين أعلى / Higher contrast":"Higher contrast","تفضيلات الوصول والعرض":"Accessibility and display","تُحفظ هذه التفضيلات على هذا الجهاز فقط.":"These preferences are saved on this device only."});
   Object.assign(reverse,{"Restore defaults":"استعادة الإعدادات الافتراضية / Restore defaults","Compact layout":"عرض مضغوط / Compact layout","Reduce motion":"تقليل الحركة / Reduce motion","Higher contrast":"تباين أعلى / Higher contrast","Accessibility and display":"تفضيلات الوصول والعرض","These preferences are saved on this device only.":"تُحفظ هذه التفضيلات على هذا الجهاز فقط."});
   translateTree();
-  const observer=new MutationObserver(records=>{for(const record of records){if(record.type==="characterData")trText(record.target);for(const node of record.addedNodes||[]){if(node.nodeType===3)trText(node);else if(node.nodeType===1)translateTree(node)}}});
-  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attrNames});
 })();
 
 </script>
@@ -1823,7 +1847,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   "use strict";
   const KEY = "rgnoon.hideConversationPreviews";
   const EXTRA_FONTS = new Set(["arabic-ui", "traditional"]);
-  const excluded = ".message-bubble,.social-post-body,.comment-body,.story-caption,.story-name,.mini-avatar,.conv-copy,.social-post-author,.comment-input,[data-no-translate]";
+  const excluded = "#pageTitle,.crumb,.message-bubble,.social-post-body,.comment-body,.story-caption,.story-name,.mini-avatar,.conv-copy,.social-post-author,.comment-input,[data-no-translate]";
   const extraTranslations = {
     "إعدادات التطبيق": "App settings",
     "خصّص لغة الواجهة وألوانها والخط على هذا الجهاز.": "Customize the interface language, colors, and font on this device.",
@@ -1974,30 +1998,50 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       }
     }
   }
-  function trText(node) {
-    if (!node?.isConnected || !node.parentElement || node.parentElement.closest(excluded)) return;
-    const raw = node.nodeValue.trim();
-    if (!raw) return;
-    const dict = getLocale() === "en" ? extraTranslations : reverseTranslations;
-    const translated = dict[raw];
-    if (!translated || translated === raw) return;
-    const leading = node.nodeValue.match(/^\s*/)?.[0] || "";
-    const trailing = node.nodeValue.match(/\s*$/)?.[0] || "";
-    node.nodeValue = leading + translated + trailing;
+  const staticText = new Map(), staticAttrs = [];
+  let staticSnapshotReady = false;
+  function translationPair(value) {
+    const key = value.trim();
+    if (extraTranslations[key]) return [key, extraTranslations[key]];
+    if (reverseTranslations[key]) return [reverseTranslations[key], key];
+    return null;
   }
-  function translateStatic(root = document.body) {
-    if (!root) return;
+  function captureStatic(root = document.body) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
-    while ((node = walker.nextNode())) trText(node);
-    const attrDict = getLocale() === "en" ? extraTranslations : reverseTranslations;
-    root.querySelectorAll?.("[placeholder],[title],[aria-label]").forEach(element => {
-      if (element.closest(excluded)) return;
+    while ((node = walker.nextNode())) {
+      if (!node.parentElement || node.parentElement.closest(excluded)) continue;
+      const pair = translationPair(node.nodeValue);
+      if (pair) staticText.set(node, {ar: pair[0], en: pair[1]});
+    }
+    const elements = root.nodeType === 1 ? [root, ...root.querySelectorAll("*")] : [...root.querySelectorAll("*")];
+    for (const element of elements) {
+      if (element.closest?.(excluded)) continue;
       for (const attribute of ["placeholder", "title", "aria-label"]) {
-        const value = element.getAttribute(attribute);
-        if (value && attrDict[value]) element.setAttribute(attribute, attrDict[value]);
+        const value = element.getAttribute(attribute), pair = value && translationPair(value);
+        if (pair) staticAttrs.push({element, attribute, ar: pair[0], en: pair[1]});
       }
-    });
+    }
+  }
+  function translateStatic() {
+    if (!staticSnapshotReady) { captureStatic(); staticSnapshotReady = true; }
+    const locale = getLocale();
+    for (const [node, item] of staticText) {
+      if (!node.isConnected) continue;
+      const raw = node.nodeValue, current = raw.trim();
+      if (current !== item.ar && current !== item.en) continue;
+      const translated = locale === "en" ? item.en : item.ar;
+      const leading = raw.match(/^\s*/)?.[0] || "", trailing = raw.match(/\s*$/)?.[0] || "";
+      const next = leading + translated + trailing;
+      if (raw !== next) node.nodeValue = next;
+    }
+    for (const {element, attribute, ar, en} of staticAttrs) {
+      if (!element.isConnected) continue;
+      const raw = element.getAttribute(attribute);
+      if (raw !== ar && raw !== en) continue;
+      const next = locale === "en" ? en : ar;
+      if (raw !== next) element.setAttribute(attribute, next);
+    }
   }
   function addFontPreferenceAdapter() {
     if (typeof socialSetPreference !== "function" || socialSetPreference.__rgnoonNextFonts) return;
@@ -2048,6 +2092,63 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, {once: true});
   else start();
+})();
+</script>
+<script id="rgnoon-i18n-completion">
+/* Bounded UI copy completion only: never translate user-authored text or remote announcements. */
+(() => {
+  "use strict";
+  const arToEn = {
+    "جاري الاتصال…":"Connecting…","تعذر الاتصال":"Connection failed","إعداد غير صالح":"Invalid setup","جلسة استعادة كلمة المرور":"Password recovery session","تعذر تحميل Supabase JS v2":"Could not load Supabase JS v2","لم يتم تحميل مكتبة Supabase؛ لم تُنفذ أي ميزة متصلة.":"Supabase could not be loaded; connected features were not run.",
+    "القائمة":"Menu","محادثاتك":"Your conversations","＋ إنشاء مجموعة":"＋ Create group","＋　محادثة جديدة":"＋　New conversation","＋ إضافة قصة":"＋ Add story","مساحة الملف الشخصي":"Profile space","عاين كيف ستظهر خلفية حسابك بعد اختيار صورة.":"Preview how your profile cover will look after choosing an image.","سجّل الدخول لعرض قصص المستخدمين":"Sign in to see users’ stories",
+    "سجّل الدخول لعرض محادثاتك":"Sign in to see your conversations","ستظهر هنا المحادثات الحقيقية المرتبطة بحسابك.":"Your real conversations will appear here.",
+    "مرحبًا بك في RGNOON":"Welcome to RGNOON","ابدأ محادثة جديدة":"Start a new conversation",
+    "ابدأ مع شخص يستخدم RGNOON. لن تظهر ردود أو حسابات تجريبية.":"Start with a real RGNOON user. No sample replies or accounts are shown.",
+    "بدء محادثة فردية":"Start a direct conversation","محادثاتك وقصصك في مساحة واحدة.":"Your conversations and stories in one place.",
+    "ابدأ بتسجيل الدخول، ثم ابحث عن الأشخاص وشارك القصص التي تختارها.":"Sign in, then find people and share stories you choose.",
+    "سجّل الدخول لعرض الأشخاص":"Sign in to see people","سجّل الدخول لعرض مجموعاتك":"Sign in to see your groups","سجّل الدخول لعرض ملفك الشخصي":"Sign in to see your profile",
+    "المجموعات (غير متاحة)":"Groups (unavailable)","المجموعات غير منفذة":"Groups are not implemented","المجموعات غير متاحة":"Groups unavailable",
+    "هذه النسخة تدعم المحادثات الفردية فقط.":"This version supports direct conversations only.","لا توجد مجموعات بعد":"No groups yet",
+    "أنشئ مجموعة خاصة من شخصين إلى 1000 عضو.":"Create a private group for 2 to 1,000 members.","اختر أشخاصًا حقيقيين لإضافتهم.":"Choose real accounts to add.",
+    "الخصوصية والحساب":"Privacy and account","خصّص لغة الواجهة وألوانها والخط على هذا الجهاز.":"Customize the interface language, colors, and font on this device.",
+    "الترجمة المتاحة جزئية، ويمكنك تغييرها في أي وقت.":"Some interface text may remain untranslated. Change this anytime.",
+    "يتغير مظهر الواجهة مع الاحتفاظ باختيارك على هذا الجهاز.":"Your appearance choice is saved on this device.","اختر الخط الأنسب لسهولة القراءة.":"Choose the font that is easiest to read.",
+    "صور وفيديو تظل ظاهرة حتى 24 ساعة":"Photos and videos stay visible for up to 24 hours","سجّل الدخول لعرض محادثاتك":"Sign in to see your conversations",
+    "سجّل الدخول لتتابع محادثاتك وأصدقاءك.":"Sign in to follow your conversations and friends.","سجّل باسمك وبريدك الإلكتروني للبدء.":"Sign up with your name and email to get started.",
+    "الاسم الظاهر":"Display name","اسم المستخدم (بالإنجليزية)":"Username (English)","كيف يظهر اسمك للآخرين؟":"How others see your name",
+    "٨ أحرف على الأقل":"At least 8 characters","استكشف الواجهة الفارغة":"Explore the empty interface","دون تسجيل":"Continue without signing in",
+    "سيُرسل البريد وكلمة المرور إلى Supabase Auth فقط بعد تهيئة عنوان المشروع ومفتاح anon. لا تضع أي مفتاح سري في هذه الصفحة.":"Email and password are sent only to Supabase Auth after configuring the project URL and anon key. Do not place a secret key on this page.",
+    "اختيار صورة خلفية":"Choose a cover image","إزالة الخلفية":"Remove cover","حفظ التغييرات":"Save changes",
+    "اختر صورة أو فيديو. تظهر القصة لمدة 24 ساعة.":"Choose a photo or video. Stories remain visible for 24 hours.","تعليق (اختياري)":"Caption (optional)","نشر القصة":"Publish story",
+    "اكتب حرفين على الأقل للبحث":"Type at least two characters to search","اكتب حرفين على الأقل للبحث.":"Type at least two characters to search.",
+    "ستظهر حسابات RGNOON الحقيقية فقط.":"Only real RGNOON accounts will appear.","البحث يطابق الملفات الشخصية الحقيقية فقط.":"Search matches real profiles only.",
+    "لا توجد حسابات مطابقة.":"No matching accounts.","لا توجد محادثات بعد":"No conversations yet","ابدأ محادثة فردية مع شخص حقيقي.":"Start a direct conversation with a real person.",
+    "أرسل رسالة نصية لبدء المحادثة.":"Send a text message to start the conversation.","مجموعة خاصة":"Private group","محادثة فردية":"Direct conversation",
+    "إعدادات التطبيق":"App settings","فاتح / Light":"Light","داكن / Dark":"Dark","أخضر هادئ / Calm green":"Calm green",
+    "أزرق محيطي / Ocean blue":"Ocean blue","وردي هادئ / Rose":"Soft rose","حسب الجهاز / System":"Use device setting",
+    "العربية / Arabic":"Arabic / العربية","English / الإنجليزية":"English","النظام / System":"System","طاهوما / Tahoma":"Tahoma","نسخ / Naskh":"Naskh",
+    "المطور: خالد السلطان — khalidsayf058@gmail.com":"Developer: Khalid Al-Sultan — khalidsayf058@gmail.com","بحث محلي في المعروض فقط":"Local search · shown posts only","بحث / Search":"Search","Saved only / المحفوظات فقط":"Saved only","المحفوظات فقط / Saved only":"Saved only","عرض الكل / All posts":"All posts","All posts / عرض الكل":"All posts","نسخ النص / Copy text":"Copy text","Copy text / نسخ النص":"Copy text","حفظ محلي / Save locally":"Save locally","Save locally / حفظ محلي":"Save locally","إزالة الحفظ / Unsave":"Unsave","Unsave / إزالة الحفظ":"Unsave","الرئيسية":"Home","الرئيسية　/　المحادثات":"Home　/　Chats","الرئيسية　/　الأصدقاء":"Home　/　Friends","الرئيسية　/　المجموعات":"Home　/　Groups","الرئيسية　/　ملفي الشخصي":"Home　/　My profile","الرئيسية　/　الإعدادات":"Home　/　Settings","RGNOON — تواصل أقرب":"RGNOON — A closer connection"
+  };
+  const enToAr = Object.fromEntries(Object.entries(arToEn).map(([ar,en])=>[en,ar]));
+  const prefixPairs = [
+    ["تعذر تحميل المحادثات: ","Could not load conversations: "],["تعذر تحميل الرسائل: ","Could not load messages: "],
+    ["تعذر تحميل القصص: ","Could not load stories: "],["تعذر تحميل المجموعات: ","Could not load groups: "],
+    ["تعذر البحث عن المستخدمين: ","Could not search users: "],["لم تُرسل الرسالة: ","Message not sent: "],
+    ["لم يُنشر المنشور: ","Post not published: "],["لم تُرفع القصة: ","Story upload failed: "],
+    ["لم تُحفظ التغييرات: ","Changes not saved: "],["تعذر تهيئة Supabase: ","Could not initialize Supabase: "],
+    ["تعذر التحقق من الجلسة: ","Could not verify session: "],["لم تُنشأ المجموعة: ","Group not created: "],
+    ["تعذر عرض القصة: ","Could not display story: "],["تعذر تحديث العلاقة: ","Could not update relationship: "],
+    ["تعذر مشاركة المنشور: ","Could not share post: "],["تعذر تحميل التفاعل: ","Could not load reaction: "],
+    ["تعذر حفظ التفاعل: ","Could not save reaction: "],["تعذر تحميل أعداد العلاقات: ","Could not load relationship counts: "],["الرئيسية　/　","Home　/　"]
+  ];
+  const skip = "#pageTitle,.crumb,.message-bubble,.social-post-body,.comment-body,.story-caption,.story-name,.mini-avatar,.conv-copy,.social-post-author,.comment-input,#announcementBanner,input,textarea,[data-no-translate]";
+  const staticText=new Map(),staticAttrs=[];let snapshotReady=false;
+  function pair(value){const key=value.trim();if(arToEn[key])return [key,arToEn[key]];if(enToAr[key])return [enToAr[key],key];return null}
+  function captureStatic(root=document.body){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){if(!n.parentElement||n.parentElement.closest(skip))continue;const p=pair(n.nodeValue);if(p)staticText.set(n,{ar:p[0],en:p[1]})}const els=root.nodeType===1?[root,...root.querySelectorAll("*")]:[...root.querySelectorAll("*")];for(const el of els){if(el.closest?.(skip))continue;for(const attr of ["placeholder","title","aria-label"]){const value=el.getAttribute(attr),p=value&&pair(value);if(p)staticAttrs.push({el,attr,ar:p[0],en:p[1]})}}}
+  function applyStatic(){for(const [node,item] of staticText){if(!node.isConnected)continue;const raw=node.nodeValue,trimmed=raw.trim();if(trimmed!==item.ar&&trimmed!==item.en)continue;const translated=socialLocale==="en"?item.en:item.ar,lead=raw.match(/^\s*/)?.[0]||"",tail=raw.match(/\s*$/)?.[0]||"",next=lead+translated+tail;if(raw!==next)node.nodeValue=next}for(const {el,attr,ar,en} of staticAttrs){if(!el.isConnected)continue;const raw=el.getAttribute(attr);if(raw!==ar&&raw!==en)continue;const next=socialLocale==="en"?en:ar;if(raw!==next)el.setAttribute(attr,next)}}
+  function scan(){if(!snapshotReady){captureStatic();snapshotReady=true}applyStatic();document.title=socialLocale==="en"?"RGNOON — A closer connection":"RGNOON — تواصل أقرب"}
+  const prior=socialTranslateUI;if(typeof prior==="function")socialTranslateUI=function(...args){const result=prior.apply(this,args);scan();return result};
+  document.getElementById("socialLanguage")?.addEventListener("change",()=>setTimeout(scan,0));scan();
 })();
 </script>
 </body>
