@@ -868,8 +868,33 @@ async function socialCounts(p){
 }
 function socialProfileComposer(){
   const wrap=socialEl("div","profile-post-composer");const input=socialEl("textarea","field-input");input.id="profilePostBody";input.maxLength=1500;input.placeholder=socialT("postPrompt");
-  const row=socialEl("div","social-composer-actions");row.append(socialEl("small","",socialT("publicPost")));const btn=socialEl("button","primary",socialT("publish"));btn.type="button";btn.onclick=()=>socialPublishPost(input,"profilePosts");row.append(btn);wrap.append(input,row);return wrap;
+  const row=socialEl("div","social-composer-actions");row.append(socialEl("small","",socialT("publicPost")));const btn=socialEl("button","primary",socialT("publish"));btn.type="button";btn.onclick=()=>socialPublishPost(input,"profilePosts");row.append(btn);wrap.append(input,socialCreateProjectCardEditor(),row);return wrap;
 }
+function socialCreateProjectCardEditor(){
+  const details=document.createElement("details");details.className="social-project-editor";const summary=document.createElement("summary");summary.textContent="بطاقة مشروع أو أداة (اختياري) / Project or tool card (optional)";details.append(summary);const fields=document.createElement("div");fields.className="social-project-fields";
+  const addField=(key,labelText,type,maxLength,wide=false)=>{const label=document.createElement("label");label.className=`social-project-field${wide?" social-project-field--wide":""}`;label.textContent=labelText;let control;if(type==="select"){control=document.createElement("select");for(const [value,text] of [["","اختر الحالة / Select status"],["idea","فكرة / Idea"],["progress","قيد التنفيذ / In progress"],["paused","متوقف مؤقتًا / Paused"],["complete","مكتمل / Complete"]]){const option=document.createElement("option");option.value=value;option.textContent=text;control.append(option)}}else{control=document.createElement("input");control.type=type;control.maxLength=maxLength;control.autocomplete="off";control.placeholder=labelText}control.dataset.projectField=key;control.setAttribute("aria-label",labelText);label.append(control);fields.append(label);return control};
+  addField("name","اسم المشروع / Project name","text",80);addField("status","حالة التنفيذ / Status","select");addField("technologies","التقنيات المستخدمة / Technologies","text",140);addField("url","الرابط المباشر / Direct link","url",300,true);const note=document.createElement("small");note.className="social-project-note social-project-field--wide";note.textContent="النص والبطاقة معًا بحد أقصى 1500 حرف / Post and card together: maximum 1500 characters";fields.append(note);details.append(fields);return details;
+}
+function socialProjectCardFields(editor){const values={};for(const key of ["name","status","technologies","url"])values[key]=editor?.querySelector(`[data-project-field="${key}"]`)?.value?.trim()||"";return values}
+function socialSafeProjectURL(raw){try{const url=new URL(String(raw||"").trim());if(!["https:","http:"].includes(url.protocol)||url.username||url.password)return null;return url.href.length<=300?url.href:null}catch{return null}}
+function socialBuildProjectPost(input,plainText){
+  const editor=input?.closest(".feed-composer,.profile-post-composer")?.querySelector(".social-project-editor"),values=socialProjectCardFields(editor),hasAny=Object.values(values).some(Boolean);if(!hasAny)return{body:plainText,editor,snapshot:null};
+  if(!values.name||!values.status||!values.technologies||!values.url)throw new Error("أكمل حقول بطاقة المشروع كلها أو اتركها فارغة. / Complete all project card fields or leave them empty.");
+  const clean=value=>value.replace(/[\r\n\u2028\u2029]+/g," ").replace(/\s+/g," ").trim(),name=clean(values.name).slice(0,80),technologies=clean(values.technologies).slice(0,140),statuses={idea:"فكرة / Idea",progress:"قيد التنفيذ / In progress",paused:"متوقف مؤقتًا / Paused",complete:"مكتمل / Complete"},status=statuses[values.status],url=socialSafeProjectURL(values.url);
+  if(!name||!technologies||!status||!url)throw new Error("تحقق من البيانات واستخدم رابط http أو https صالحًا. / Use valid project details and an http or https URL.");
+  const block=`[Project card / بطاقة المشروع]\nProject name / اسم المشروع: ${name}\nStatus / الحالة: ${status}\nTechnologies / التقنيات: ${technologies}\nDirect link / الرابط: ${url}\n[/Project card]`;
+  return{body:[plainText,block].filter(Boolean).join("\n\n"),editor,snapshot:values};
+}
+function socialDecodeProjectPost(raw){
+  const text=String(raw||""),pattern=/(?:^|\n\n)\[Project card \/ بطاقة المشروع\]\nProject name \/ اسم المشروع: ([^\n]+)\nStatus \/ الحالة: ([^\n]+)\nTechnologies \/ التقنيات: ([^\n]+)\nDirect link \/ الرابط: (https?:\/\/[^\s]+)\n\[\/Project card\]$/;const match=text.match(pattern);if(!match)return{text,card:null};
+  const statuses=new Set(["فكرة / Idea","قيد التنفيذ / In progress","متوقف مؤقتًا / Paused","مكتمل / Complete"]),url=socialSafeProjectURL(match[4]);if(match[1].length>80||match[3].length>140||!statuses.has(match[2])||!url)return{text,card:null};return{text:text.slice(0,match.index).trimEnd(),card:{name:match[1],status:match[2],technologies:match[3],url}};
+}
+function socialRenderProjectCard(value){
+  const box=document.createElement("section");box.className="social-project-card";box.setAttribute("aria-label","بطاقة مشروع / Project card");const title=document.createElement("strong");title.className="social-project-card__title";title.textContent=value.name;const status=document.createElement("p");status.textContent=`حالة التنفيذ / Status: ${value.status}`;const technologies=document.createElement("p");technologies.textContent=`التقنيات / Technologies: ${value.technologies}`;const link=document.createElement("a");link.className="social-project-card__link";link.href=value.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=value.url;box.append(title,status,technologies,link);return box;
+}
+function socialResetProjectCardEditor(editor,snapshot){if(!editor||!snapshot)return;const current=socialProjectCardFields(editor);if(Object.keys(snapshot).some(key=>current[key]!==snapshot[key]))return;editor.querySelectorAll("[data-project-field]").forEach(control=>control.value="");editor.open=false}
+function socialAttachProjectCardEditor(){const host=document.querySelector("#feedScreen .feed-composer"),actions=host?.querySelector(".social-composer-actions");if(host&&actions&&!host.querySelector(".social-project-editor"))host.insertBefore(socialCreateProjectCardEditor(),actions)}
+socialAttachProjectCardEditor();
 function socialCircleKey(accountId){return `rgnoon.circleTiers.${encodeURIComponent(accountId)}`}
 function socialReadCircles(accountId){if(!accountId)return Object.create(null);try{const data=JSON.parse(localStorage.getItem(socialCircleKey(accountId))||"{}");if(!data||Array.isArray(data)||typeof data!=="object")return Object.create(null);const result=Object.create(null);for(const [id,tier] of Object.entries(data))if(id.length<160&&(tier==="close"||tier==="colleagues"))result[id]=tier;return result}catch{return Object.create(null)}}
 function socialCircleSelect(person,session){const select=document.createElement("select");select.className="social-circle-select";const english=document.documentElement.lang==="en";select.setAttribute("aria-label",english?`Local circle for ${person.display_name||person.username}`:`الدائرة المحلية لـ ${person.display_name||person.username}`);for(const [value,ar,en] of [["public","جمهور عام","Public"],["close","مقربون","Close"],["colleagues","زملاء","Colleagues"]]){const option=document.createElement("option");option.value=value;option.textContent=english?en:ar;select.append(option)}select.value=socialReadCircles(session.accountId)[person.id]||"public";for(const name of ["click","keydown"])select.addEventListener(name,e=>e.stopPropagation());select.addEventListener("change",()=>{if(!socialSessionIsCurrent(session))return;const circles=socialReadCircles(session.accountId),old=circles[person.id]||"public";if(select.value==="public")delete circles[person.id];else circles[person.id]=select.value;try{localStorage.setItem(socialCircleKey(session.accountId),JSON.stringify(circles))}catch{select.value=old;toast(english?"Could not save circle on this device.":"تعذر حفظ الدائرة على هذا الجهاز.")}});return select}
@@ -904,7 +929,7 @@ async function socialLoadPosts(container,authorId=null,options={}){
   if(!current())return;container.replaceChildren();
   for(const post of posts){if(!current())return;const author=(profiles.data||[]).find(person=>person.id===post.author_id);if(!author)continue;
     const card=socialEl("article","social-post");card.id=`post-${post.id}`;card.dataset.postId=post.id;card.dataset.authorId=post.author_id;card.dataset.createdAt=post.created_at;
-    const head=socialEl("div","social-post-head"),who=socialEl("button","social-post-author",`${author.display_name||author.username} · @${author.username}`);who.type="button";who.onclick=()=>socialOpenProfile(author);head.append(who,socialEl("time","social-post-time",socialSafeDate(post.created_at)));card.append(head,socialEl("p","social-post-body",post.body));
+    const decoded=socialDecodeProjectPost(post.body),head=socialEl("div","social-post-head"),who=socialEl("button","social-post-author",`${author.display_name||author.username} · @${author.username}`);who.type="button";who.onclick=()=>socialOpenProfile(author);head.append(who,socialEl("time","social-post-time",socialSafeDate(post.created_at)));card.append(head);if(decoded.text)card.append(socialEl("p","social-post-body",decoded.text));if(decoded.card)card.append(socialRenderProjectCard(decoded.card));
     const postComments=(comments.data||[]).filter(comment=>comment.post_id===post.id),postReactions=(reactions.data||[]).filter(reaction=>reaction.post_id===post.id),reactionBar=socialEl("div","social-reactions");for(const emoji of socialReactions){const n=postReactions.filter(reaction=>reaction.emoji===emoji).length,mine=postReactions.some(reaction=>reaction.user_id===session.accountId&&reaction.emoji===emoji),button=socialEl("button",`reaction${mine?" selected":""}`,emoji);button.type="button";button.setAttribute("aria-label",emoji);button.onclick=()=>socialReact(post.id,emoji);if(n){const count=socialEl("span","reaction-count",String(n));count.dataset.socialCount="reaction";button.append(" ",count)}reactionBar.append(button)}card.append(reactionBar);
     const details=document.createElement("details");details.className="post-comments";details.append(socialEl("summary","",`${socialT("comments")} (${postComments.length})`));const commentList=socialEl("div","post-comment-list");
     for(const comment of postComments){const commentAuthor=commentProfiles.find(person=>person.id===comment.author_id),line=socialEl("div","post-comment"),name=socialEl("button","social-text-link",commentAuthor?.display_name||commentAuthor?.username||"RGNOON");name.type="button";if(commentAuthor)name.onclick=()=>socialOpenProfile(commentAuthor);line.append(name,socialEl("span","comment-body",comment.body),socialEl("time","comment-time",socialSafeDate(comment.created_at)));commentList.append(line)}
@@ -917,12 +942,12 @@ async function socialLoadPosts(container,authorId=null,options={}){
 async function loadFeed(){const list=document.getElementById("feedList");if(list)await socialLoadPosts(list)}
 async function socialPublishPost(input,containerId="feedList"){
   if(!requireClient())return false;const session=socialCaptureSession();if(!socialSessionIsCurrent(session))return false;
-  const raw=input?.value||"",body=raw.trim();if(!body||body.length>1500){toast(socialT("postLimit"));return false}
+  const raw=input?.value||"",plainText=raw.trim();let projectPost;try{projectPost=socialBuildProjectPost(input,plainText)}catch(error){toast(error.message);return false}const body=projectPost.body;if(!body||body.length>1500){toast(socialT("postLimit"));return false}
   const {data,error}=await session.client.from("posts").insert({author_id:session.accountId,body}).select("id").single();
   if(error){if(socialSessionIsCurrent(session))toast(`لم يُنشر المنشور: ${error.message}`);return false}
   window.RGNOONFeature20?.postSent(session.accountId,raw);
   if(!socialSessionIsCurrent(session))return true;
-  if(input.isConnected&&input.value===raw)input.value="";toast("تم نشر المنشور للجميع.");await loadFeed();if(!socialSessionIsCurrent(session))return true;if(containerId==="profilePosts")await renderProfile();return true
+  if(input.isConnected&&input.value===raw)input.value="";socialResetProjectCardEditor(projectPost.editor,projectPost.snapshot);toast("تم نشر المنشور للجميع.");await loadFeed();if(!socialSessionIsCurrent(session))return true;if(containerId==="profilePosts")await renderProfile();return true
 }
 async function socialReact(postId,emoji){if(!requireClient())return;const {data,error}=await sb.from("post_reactions").select("emoji").eq("post_id",postId).eq("user_id",user.id).maybeSingle();if(error){toast(`تعذر تحميل التفاعل: ${error.message}`);return}
   let res;if(data?.emoji===emoji)res=await sb.from("post_reactions").delete().eq("post_id",postId).eq("user_id",user.id);else if(data)res=await sb.from("post_reactions").update({emoji}).eq("post_id",postId).eq("user_id",user.id);else res=await sb.from("post_reactions").insert({post_id:postId,user_id:user.id,emoji});if(res.error){toast(`تعذر حفظ التفاعل: ${res.error.message}`);return}await loadFeed();if(screen==="profile")renderProfile();
@@ -1662,8 +1687,20 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 .feature20-category-choice[aria-pressed="true"] .feature20-category-choice__label{color:inherit}
 .feature20-category-choice:focus-visible{outline:3px solid rgba(17,127,115,.25);outline-offset:2px}
 .circle-scope-note{display:block;color:var(--muted);padding:8px 4px;line-height:1.5}
+.social-project-editor{margin-top:10px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--ink);overflow:hidden}
+.social-project-editor>summary{padding:10px 12px;color:var(--brand);font-size:12px;font-weight:600;cursor:pointer}
+.social-project-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:0 12px 12px}
+.social-project-field{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:11px}
+.social-project-field--wide{grid-column:1/-1}
+.social-project-field input,.social-project-field select{box-sizing:border-box;width:100%;min-width:0;min-height:39px;border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:var(--paper);color:var(--ink);font:inherit;font-size:12px}
+.social-project-note{color:var(--muted);font-size:10px;line-height:1.5}
+.social-project-card{margin-top:12px;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);line-height:1.65}
+.social-project-card__title{display:block;color:var(--brand);font-size:14px}
+.social-project-card p{margin:5px 0;color:var(--muted);font-size:12px}
+.social-project-card__link{display:inline-block;margin-top:5px;color:var(--brand);font-size:12px;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:2px}
 .social-post[hidden]{display:none!important}
 @media(max-width:860px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
+@media(max-width:420px){.social-project-fields{grid-template-columns:1fr}.social-project-field--wide{grid-column:auto}.social-project-card{padding:11px 12px}}
 </style><script>
 /* RGNOON Feature 20 candidate: isolated client-side helpers only. */
 (() => {
@@ -1763,9 +1800,16 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     try { await copyText(text); toast(label("تم النسخ.", "Copied.")); }
     catch { toast(label("تعذر النسخ من هذا المتصفح.", "Copy is unavailable in this browser.")); }
   }
+  function socialPostContentText(card) {
+    const body = card?.querySelector(".social-post-body")?.textContent?.trim() || "";
+    const projectCard = card?.querySelector(".social-project-card");
+    const details = projectCard ? [...projectCard.children].map(node => node.textContent.trim()).filter(Boolean).join("\n") : "";
+    return [body, details].filter(Boolean).join("\n\n");
+  }
   function setDraftOwner(nextOwner) {
     const input = byId("newPostBody");
     if (currentDraftOwner && input) postDrafts.set(currentDraftOwner, input.value);
+    if (currentDraftOwner !== (nextOwner || null)) document.querySelectorAll(".social-project-editor").forEach(editor => { editor.querySelectorAll("[data-project-field]").forEach(control => control.value = ""); editor.open = false; });
     currentDraftOwner = nextOwner || null;
     if (input) input.value = currentDraftOwner ? (postDrafts.get(currentDraftOwner) || "") : "";
     updateDraftCounter();
@@ -1848,7 +1892,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     let shown = 0;
     for (const card of cards) {
       const id = card.dataset.postId || "", author = card.dataset.authorId || "";
-      const body = card.querySelector(".social-post-body")?.textContent || "";
+      const body = socialPostContentText(card);
       const authorText = card.querySelector(".social-post-author")?.textContent || "";
       const matchesSearch = !term || `${body} ${authorText}`.toLocaleLowerCase().includes(term);
       const matchesFilter = feedFilter === "all" || (feedFilter === "mine" ? author === user?.id : feedFilter === "close" ? localCircles[author] === "close" : feedFilter === "following" && followedIds?.has(author));
@@ -1866,7 +1910,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
           writeSavedIds(user.id, savedIds); applyFeedView();
         });
         const copy = document.createElement("button"); copy.type = "button"; copy.className = "soft-btn social-action"; copy.dataset.feature20CopyPost = "true";
-        copy.addEventListener("click", () => copyWithNotice(card.querySelector(".social-post-body")?.textContent || ""));
+        copy.addEventListener("click", () => copyWithNotice(socialPostContentText(card)));
         const category = document.createElement("div"); category.className = "feature20-category-buttons"; category.dataset.feature20Category = "true"; category.setAttribute("role", "group");
         for (const [value] of savedCategories) {
           const visual = savedCategoryVisuals[value], choice = document.createElement("button"); choice.type = "button"; choice.className = "feature20-category-choice"; choice.dataset.savedCategory = value;
