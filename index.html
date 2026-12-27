@@ -546,6 +546,16 @@ body[data-theme="dark"] .voice-call-button{color:var(--brand);border-color:var(-
 @media(prefers-reduced-motion:reduce){.voice-record-btn,.voice-record-btn.recording svg{animation:none;transition:none}}
 body[data-theme="dark"] .voice-preview-row audio,body[data-theme="dark"] .message-attachment audio{color-scheme:dark}@media(max-width:680px){.voice-record-status{max-width:88px;overflow:hidden;text-overflow:ellipsis;font-size:10px}}
 </style>
+<style id="rgnoon-stickers-style">
+.sticker-open-btn{position:relative;font-size:11px;font-weight:600}.sticker-open-btn svg{width:19px;height:19px}
+.sticker-modal{width:min(560px,100%)}.sticker-catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:9px;max-height:min(58vh,520px);overflow:auto;padding:2px 1px 8px}
+.sticker-card{min-width:0;display:grid;justify-items:center;gap:6px;padding:9px 6px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font-size:11px;line-height:1.45;text-align:center}
+.sticker-card:hover:not(:disabled){border-color:#a8cfc3;background:var(--brand-tint)}.sticker-card:disabled{cursor:not-allowed;opacity:.62}.sticker-card img{width:68px;height:68px;object-fit:contain}.sticker-card span{max-width:100%;overflow-wrap:anywhere}
+.sticker-state{min-height:1.6em;margin:4px 0;color:var(--muted);font-size:12px;line-height:1.6}.sticker-more{width:100%;margin-top:10px}
+.message-bubble.sticker-message-bubble{padding:5px;background:transparent!important}.sticker-message-image{display:block;width:auto;height:auto;max-width:min(190px,60vw);max-height:190px;object-fit:contain;border-radius:0;background:transparent!important}
+body[data-theme="dark"] .sticker-card{background:var(--paper);border-color:var(--line);color:var(--ink)}body[data-theme="dark"] .sticker-card:hover:not(:disabled){background:var(--brand-soft)}
+@media(max-width:680px){.sticker-modal{padding:16px}.sticker-catalog{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:7px}.sticker-card img{width:60px;height:60px}}
+</style>
 </head>
 <body>
 <div class="app" id="app">
@@ -573,7 +583,7 @@ body[data-theme="dark"] .voice-preview-row audio,body[data-theme="dark"] .messag
         <div class="message-panel" id="messagePanel">
           <div class="message-head"><div class="peer"><span class="mini-avatar" id="peerAvatar">RS</span><div><b id="peerName">مرحبًا بك في RGNOON</b><small id="peerSubtitle">اختر محادثة لبدء المراسلة</small></div></div><div class="message-tools"><button class="circle-btn" id="peerCallButton" type="button" aria-label="اتصال صوتي بالطرف الآخر" title="اتصال صوتي" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h3l2 5-2 1.5a15 15 0 0 0 5.5 5.5L15 14l5 2v3a2 2 0 0 1-2 2C10 20.5 3.5 14 3 6a2 2 0 0 1 2-2Z"/></svg></button><button class="circle-btn" id="profilePeerBtn" aria-label="الملف الشخصي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></button></div></div>
           <div class="messages" id="messages"><div class="empty"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 11.4a7.3 7.3 0 0 1-7.7 7.3 8 8 0 0 1-3.4-.7L4 19l1.2-3.3A7 7 0 0 1 4 11.4c0-4 3.6-7.3 8-7.3s8 3.1 8 7.3Z"/></svg><b>ابدأ محادثة جديدة</b><p>ابدأ مع شخص يستخدم RGNOON. لن تظهر ردود أو حسابات تجريبية.</p><button class="primary" id="emptyNewChat" style="margin-top:11px">بدء محادثة فردية</button><div><button class="soft-btn" id="emptyAttach" style="margin-top:8px">إرفاق صورة أو فيديو</button><input class="hidden-file" id="emptyAttachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></div></div></div></div>
-          <button class="circle-btn jump-latest" id="jumpToLatest" type="button" aria-label="العودة لأحدث الرسائل" title="العودة لأحدث الرسائل" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v15M5 12l7 7 7-7"/></svg></button><div class="composer" id="composer" style="display:none"><label class="upload-label" title="إرفاق صورة أو فيديو"><input class="hidden-file" id="messageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg></label><button class="upload-label voice-record-btn" id="voiceRecordBtn" type="button" title="تسجيل رسالة صوتية" aria-label="ابدأ تسجيل رسالة صوتية" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></svg></button><span class="voice-record-status" id="voiceRecordStatus" hidden aria-live="polite"></span><div class="voice-preview-row" id="voicePreviewRow" hidden><audio id="voicePreviewPlayer" controls preload="metadata" aria-label="معاينة التسجيل الصوتي"></audio><button class="soft-btn voice-action" id="voiceCancelBtn" type="button">إلغاء</button><button class="send voice-action" id="voiceSendBtn" type="button">إرسال الصوت</button></div><textarea id="messageInput" rows="1" maxlength="3000" placeholder="اكتب رسالة..."></textarea><button class="send" id="sendMessage" aria-label="إرسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button></div>
+          <button class="circle-btn jump-latest" id="jumpToLatest" type="button" aria-label="العودة لأحدث الرسائل" title="العودة لأحدث الرسائل" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v15M5 12l7 7 7-7"/></svg></button><div class="composer" id="composer" style="display:none"><label class="upload-label" title="إرفاق صورة أو فيديو"><input class="hidden-file" id="messageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg></label><button class="upload-label voice-record-btn" id="voiceRecordBtn" type="button" title="تسجيل رسالة صوتية" aria-label="ابدأ تسجيل رسالة صوتية" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></svg></button><span class="voice-record-status" id="voiceRecordStatus" hidden aria-live="polite"></span><div class="voice-preview-row" id="voicePreviewRow" hidden><audio id="voicePreviewPlayer" controls preload="metadata" aria-label="معاينة التسجيل الصوتي"></audio><button class="soft-btn voice-action" id="voiceCancelBtn" type="button">إلغاء</button><button class="send voice-action" id="voiceSendBtn" type="button">إرسال الصوت</button></div><textarea id="messageInput" rows="1" maxlength="3000" placeholder="اكتب رسالة..."></textarea><button class="upload-label sticker-open-btn" id="openStickers" type="button" title="الملصقات" aria-label="فتح الملصقات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8l6-6V5a2 2 0 0 0-2-2h-5Z"/><path d="M14 21v-5a2 2 0 0 1 2-2h4M8 9h8M8 13h3"/></svg></button><button class="send" id="sendMessage" aria-label="إرسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button></div>
         </div>
       </section>
       <aside class="side-card card"><div class="side-head"><div><h2 id="sideTitle">تواصل أقرب</h2><p id="sideText">محادثاتك وقصصك في مساحة واحدة.</p></div><span class="mini-avatar">ر</span></div><div class="side-art" aria-hidden="true"><div class="art-orbit"></div><div class="art-bubble"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M39 22.5c0 9.1-7.6 16.5-17 16.5-2.8 0-5.4-.6-7.7-1.8L7 40l2.7-7.2A15.7 15.7 0 0 1 5 22.5C5 13.4 12.6 6 22 6s17 7.4 17 16.5Z"/><path d="M16 23h.01M23 23h.01M30 23h.01" stroke-linecap="round" stroke-width="3"/></svg></div><div class="art-bubble two"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v16M4 12h16"/></svg></div></div><div class="side-foot" id="sideFoot">ابدأ بتسجيل الدخول، ثم ابحث عن الأشخاص وشارك القصص التي تختارها.</div></aside>
@@ -693,7 +703,7 @@ body[data-theme="dark"] .voice-preview-row audio,body[data-theme="dark"] .messag
 <div class="modal-backdrop" id="storyUploadOverlay" role="dialog" aria-modal="true"><div class="modal"><div class="modal-header"><h3>إضافة قصة</h3><button class="close" data-close="storyUploadOverlay" aria-label="إغلاق">×</button></div><p>اختر صورة أو فيديو. تظهر القصة لمدة 24 ساعة.</p><div class="field"><label for="storyFile">صورة أو فيديو</label><input id="storyFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></div><div id="storyPreviewArea" style="display:none;margin:12px 0;border-radius:15px;overflow:hidden;background:#18211f;max-height:300px"></div><div class="field"><label for="storyCaption">تعليق (اختياري)</label><input id="storyCaption" maxlength="180" placeholder="اكتب تعليقًا"></div><div class="progress" id="storyProgress"><i></i></div><div class="modal-actions"><button class="primary" id="publishStory">نشر القصة</button></div></div></div>
 <div class="modal-backdrop" id="storyViewerOverlay" role="dialog" aria-modal="true"><div class="story-viewer"><button class="story-close" data-close="storyViewerOverlay" aria-label="إغلاق">×</button><div class="story-progress"><i></i></div><div id="storyMedia"></div><div class="story-caption" id="storyCaptionView"></div></div></div>
 <div class="modal-backdrop" id="connectionsOverlay" role="dialog" aria-modal="true" aria-labelledby="connectionsTitle"><div class="modal"><div class="modal-header"><h3 id="connectionsTitle">الأصدقاء</h3><button class="close" id="connectionsClose" data-close="connectionsOverlay" aria-label="إغلاق">×</button></div><div id="connectionsList"></div></div></div>
-<div class="modal-backdrop voice-call-overlay" id="voiceCallOverlay" role="dialog" aria-modal="true" aria-labelledby="voiceCallTitle" aria-describedby="voiceCallStatus"><div class="modal voice-call-modal"><div class="modal-header"><span></span><button class="close" id="voiceClose" type="button" aria-label="إغلاق وإنهاء المكالمة">×</button></div><div class="voice-call-avatar" aria-hidden="true">☎</div><h3 id="voiceCallTitle">مكالمة صوتية</h3><p id="voiceCallTarget">لم يُحدد حساب</p><p class="voice-call-status" id="voiceCallStatus" aria-live="polite">لا توجد مكالمة نشطة</p><button id="voiceAudioStatus" class="voice-audio-status" type="button" title="تشغيل الصوت عند منعه من المتصفح">لا يوجد صوت متصل حاليًا</button><audio id="voiceRemoteAudio" autoplay playsinline hidden></audio><div id="voiceCallError" class="voice-call-error" role="alert" hidden></div><p class="voice-muted-note">تعمل المكالمة من محادثة مباشرة قائمة فقط؛ يتحقق الخادم من العضوية. لا تُعد الواجهة الاتصال ناجحًا إلا إذا أكد المحرك حالة الاتصال.</p><div class="voice-call-actions"><button id="voiceAccept" class="primary" type="button" hidden>قبول</button><button id="voiceReject" class="voice-danger" type="button" hidden>رفض</button><button id="voiceMute" class="soft-btn" type="button" hidden>كتم الميكروفون</button><button id="voiceEnd" class="voice-danger" type="button" hidden>إنهاء المكالمة</button></div></div></div><div class="toast" id="toast" role="status"></div>
+<div class="modal-backdrop voice-call-overlay" id="voiceCallOverlay" role="dialog" aria-modal="true" aria-labelledby="voiceCallTitle" aria-describedby="voiceCallStatus"><div class="modal voice-call-modal"><div class="modal-header"><span></span><button class="close" id="voiceClose" type="button" aria-label="إغلاق وإنهاء المكالمة">×</button></div><div class="voice-call-avatar" aria-hidden="true">☎</div><h3 id="voiceCallTitle">مكالمة صوتية</h3><p id="voiceCallTarget">لم يُحدد حساب</p><p class="voice-call-status" id="voiceCallStatus" aria-live="polite">لا توجد مكالمة نشطة</p><button id="voiceAudioStatus" class="voice-audio-status" type="button" title="تشغيل الصوت عند منعه من المتصفح">لا يوجد صوت متصل حاليًا</button><audio id="voiceRemoteAudio" autoplay playsinline hidden></audio><div id="voiceCallError" class="voice-call-error" role="alert" hidden></div><p class="voice-muted-note">تعمل المكالمة من محادثة مباشرة قائمة فقط؛ يتحقق الخادم من العضوية. لا تُعد الواجهة الاتصال ناجحًا إلا إذا أكد المحرك حالة الاتصال.</p><div class="voice-call-actions"><button id="voiceAccept" class="primary" type="button" hidden>قبول</button><button id="voiceReject" class="voice-danger" type="button" hidden>رفض</button><button id="voiceMute" class="soft-btn" type="button" hidden>كتم الميكروفون</button><button id="voiceEnd" class="voice-danger" type="button" hidden>إنهاء المكالمة</button></div></div></div><div class="modal-backdrop" id="stickerOverlay" role="dialog" aria-modal="true" aria-labelledby="stickerTitle"><div class="modal sticker-modal"><div class="modal-header"><h3 id="stickerTitle">الملصقات</h3><button class="close" id="closeStickers" type="button" aria-label="إغلاق">×</button></div><p id="stickerState" class="sticker-state" aria-live="polite">اختر ملصقًا لإرساله في المحادثة الحالية.</p><div id="stickerCatalog" class="sticker-catalog"></div><button class="soft-btn sticker-more" id="stickerMore" type="button" hidden>عرض المزيد</button></div></div><div class="toast" id="toast" role="status"></div>
 <style id="rgnoon-message-edit-style">
 .message-edit-action,.message-copy-action{border:0;background:transparent;color:var(--brand);font:inherit;font-size:11px;padding:4px 7px;border-radius:6px;cursor:pointer}
 .message-edit-action:hover,.message-copy-action:hover{text-decoration:underline}.message-edited{font-size:9px;color:var(--muted)}
@@ -707,7 +717,7 @@ body[data-theme="dark"] .voice-preview-row audio,body[data-theme="dark"] .messag
 const $=id=>document.getElementById(id);
 try{document.body.dataset.dataSaver=String(localStorage.getItem("rgnoon.dataSaver")==="true")}catch{document.body.dataset.dataSaver="false"}
 const SUPABASE_URL="https://bbamrthmvewxkbqlkgnj.supabase.co", SUPABASE_ANON_KEY="sb_publishable_rpq55RFdQL-sjMqzREzBhw_ef7_dUNX";
-const overlayIds=["authOverlay","setupOverlay","userOverlay","groupOverlay","profileOverlay","storyUploadOverlay","storyViewerOverlay"];
+const overlayIds=["authOverlay","setupOverlay","userOverlay","groupOverlay","profileOverlay","storyUploadOverlay","storyViewerOverlay","stickerOverlay"];
 let mode="login",screen="messages",sb=null,user=null,profile=null,activeConversation=null,realtimeChannel=null,storyObjectURL="",coverObjectURL="",toastTimer=null,peopleCache=[],storiesCache=[],recoveryMode=false,previousUserId=null,conversationViewToken=0,sessionGeneration=0,sendingMessage=false;
 const q=(s)=>document.querySelector(s);
 function toast(text){const el=$("toast");el.textContent=text;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),4200)}
@@ -3055,6 +3065,188 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       button.disabled = false;
     }
   });
+})();
+</script>
+<script id="rgnoon-stickers-ui">
+(()=>{
+  const catalog=$("stickerCatalog"),state=$("stickerState"),more=$("stickerMore"),messages=$("messages");
+  if(!catalog||!state||!more||!messages)return;
+  let catalogRows=new Map(),catalogAfter=0,catalogHasMore=true,catalogLoading=false,catalogContextKey="",catalogRequestToken=0;
+  let stickerSendBusy=false,stickerSendSequence=0,verifiedContextKey="";
+  const rowLookupState=new WeakMap(),verifiedStickerAssets=new Map();
+  const pngDataUri=value=>typeof value==="string"&&value.startsWith("data:image/png;base64,")&&(value.length-"data:image/png;base64,".length)%4===0&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value);
+  function captureContext(){
+    if(!sb||!user?.id||!activeConversation?.id)return null;
+    return{client:sb,accountId:user.id,sessionToken:sessionGeneration,viewToken:conversationViewToken,conversationId:activeConversation.id};
+  }
+  function contextIsCurrent(ctx){return !!ctx&&sb===ctx.client&&user?.id===ctx.accountId&&sessionGeneration===ctx.sessionToken&&conversationViewToken===ctx.viewToken&&activeConversation?.id===ctx.conversationId}
+  function currentCatalogKey(ctx){return`${ctx.accountId}:${ctx.sessionToken}:${ctx.viewToken}:${ctx.conversationId}`}
+  function resetCatalog(ctx){
+    catalogRows=new Map();catalogAfter=0;catalogHasMore=true;catalogLoading=false;catalogContextKey=currentCatalogKey(ctx);catalogRequestToken++;
+    catalog.replaceChildren();more.hidden=true;state.textContent="جارٍ تحميل الملصقات…";
+  }
+  function clearStickerContext(){
+    verifiedStickerAssets.clear();verifiedContextKey="";
+    if(catalogContextKey||catalogRows.size){catalogRows=new Map();catalogAfter=0;catalogHasMore=true;catalogLoading=false;catalogContextKey="";catalogRequestToken++;catalog.replaceChildren();more.hidden=true;state.textContent="افتح محادثة لعرض الملصقات."}
+    if($("stickerOverlay").classList.contains("open"))close("stickerOverlay");
+  }
+  function addCatalogCard(sticker){
+    const button=document.createElement("button");button.type="button";button.className="sticker-card";button.disabled=!sticker.can_send;
+    button.setAttribute("aria-label",sticker.can_send?`إرسال الملصق: ${sticker.title}`:`${sticker.title} — غير متاح للإرسال`);
+    const image=document.createElement("img");image.alt=sticker.title;image.loading="lazy";image.decoding="async";image.addEventListener("error",()=>{button.disabled=true;image.remove();const error=document.createElement("span");error.textContent="تعذر عرض صورة الملصق";button.insertBefore(error,title)} ,{once:true});
+    const title=document.createElement("span");title.textContent=sticker.title;button.append(image,title);image.src=sticker.image_data;
+    if(!sticker.can_send){const access=document.createElement("span");access.textContent="غير متاح للإرسال";button.append(access)}
+    if(sticker.can_send)button.addEventListener("click",()=>void sendSticker(sticker,button));
+    catalog.append(button);
+  }
+  function validCatalogPage(data,after){
+    if(!Array.isArray(data)||data.length>60)return null;
+    const seen=new Set(),page=[];let previous=after;
+    for(const row of data){
+      if(!row||typeof row.sticker_id!=="number"||!Number.isSafeInteger(row.sticker_id)||row.sticker_id<=previous||typeof row.title!=="string"||!row.title.trim()||!(["open","grant","verified"].includes(row.access_mode))||typeof row.can_send!=="boolean"||!pngDataUri(row.image_data)||seen.has(row.sticker_id)||catalogRows.has(row.sticker_id))return null;
+      previous=row.sticker_id;seen.add(row.sticker_id);page.push({sticker_id:row.sticker_id,title:row.title,image_data:row.image_data,access_mode:row.access_mode,can_send:row.can_send});
+    }
+    return page;
+  }
+  async function loadCatalogPage(){
+    const ctx=captureContext();if(!ctx){state.textContent="افتح محادثة وسجّل الدخول لعرض الملصقات.";return}
+    const key=currentCatalogKey(ctx);if(catalogContextKey!==key)resetCatalog(ctx);
+    if(catalogLoading||!catalogHasMore)return;
+    const after=catalogAfter,requestToken=++catalogRequestToken;catalogLoading=true;more.disabled=true;more.hidden=false;more.textContent="جارٍ التحميل…";
+    try{
+      const{data,error}=await ctx.client.rpc("rgnoon_list_stickers",{p_after:after,p_limit:60});
+      if(!contextIsCurrent(ctx)||requestToken!==catalogRequestToken||!$("stickerOverlay").classList.contains("open"))return;
+      if(error)throw error;
+      const page=validCatalogPage(data,after);
+      if(!page)throw new Error("استجابة كتالوج الملصقات غير صالحة؛ لم تُضف أي عناصر.");
+      for(const sticker of page){catalogRows.set(sticker.sticker_id,sticker);addCatalogCard(sticker)}
+      if(page.length)catalogAfter=page[page.length-1].sticker_id;
+      catalogHasMore=page.length===60;
+      state.textContent=catalogRows.size?"اختر ملصقًا لإرساله في المحادثة الحالية.":"لا توجد ملصقات متاحة للعرض.";
+    }catch(error){if(contextIsCurrent(ctx)&&requestToken===catalogRequestToken)state.textContent=`تعذر تحميل الملصقات: ${error?.message||"خطأ غير متوقع"}`}
+    finally{
+      if(contextIsCurrent(ctx)&&requestToken===catalogRequestToken){catalogLoading=false;more.disabled=false;more.hidden=!catalogHasMore;more.textContent="عرض المزيد"}
+    }
+  }
+  function openStickerCatalog(){
+    const ctx=captureContext();if(!ctx){toast("سجّل الدخول وافتح محادثة أولًا لعرض الملصقات.");return}
+    if(catalogContextKey!==currentCatalogKey(ctx))resetCatalog(ctx);
+    open("stickerOverlay");retryFailedStickerRows();
+    if(!catalogRows.size&&catalogHasMore)void loadCatalogPage();
+  }
+  function validSentMessage(value,ctx){
+    const row=Array.isArray(value)&&value.length===1?value[0]:value;
+    if(!row||typeof row!=="object"||!/^[-0-9a-f]{36}$/i.test(String(row.id||""))||row.conversation_id!==ctx.conversationId||row.sender_id!==ctx.accountId||row.body!=="[ملصق]"||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at))||!(row.edited_at===null||typeof row.edited_at==="string"&&Number.isFinite(Date.parse(row.edited_at))))return null;
+    return row;
+  }
+  async function sendSticker(sticker,button){
+    const ctx=captureContext();if(!ctx||!sticker?.can_send||stickerSendBusy)return;
+    if(typeof requireClient==="function"&&!requireClient())return;
+    if(sendingMessage||mediaBusy||voiceRecorder||voiceBlob||$("messageFile").files?.length){toast("أكمل إرسال الرسالة أو المرفق الحالي قبل إرسال ملصق.");return}
+    stickerSendBusy=true;sendingMessage=true;const priorDisabled=$("sendMessage").disabled,sendToken=++stickerSendSequence;$("sendMessage").disabled=true;if(button)button.disabled=true;
+    try{
+      const{data,error}=await ctx.client.rpc("rgnoon_send_sticker",{conversation:ctx.conversationId,sticker:sticker.sticker_id});
+      if(!contextIsCurrent(ctx))return;
+      if(error)throw error;
+      const sent=validSentMessage(data,ctx);if(!sent)throw new Error("لم يُرجع الخادم تأكيدًا صالحًا لإرسال الملصق.");
+      close("stickerOverlay");
+      await renderMessage(sent);
+      if(!contextIsCurrent(ctx))return;
+      void loadConversations();
+      toast("تم إرسال الملصق.");
+    }catch(error){if(contextIsCurrent(ctx))toast(`تعذر إرسال الملصق: ${error?.message||"خطأ غير متوقع"}`)}
+    finally{if(sendToken===stickerSendSequence){stickerSendBusy=false;sendingMessage=false;$("sendMessage").disabled=contextIsCurrent(ctx)?priorDisabled:false;if(button?.isConnected)button.disabled=false}}
+  }
+  function messageBody(row){return row?.querySelector(".message-bubble")?.textContent||""}
+  function removeStickerEditTools(row){row.querySelector(".message-edit-action")?.remove();row.querySelector(".message-edit-form")?.remove();row.querySelector(".message-copy-action")?.remove()}
+  function paintVerifiedSticker(row,asset,ctx){
+    if(!contextIsCurrent(ctx)||!row?.isConnected||!messages.contains(row)||row.dataset.messageId!==asset.message_id||row.querySelector(".message-attachment")||messageBody(row)!=="[ملصق]"||!pngDataUri(asset.image_data))return false;
+    const bubble=row.querySelector(".message-bubble");if(!bubble)return false;
+    removeStickerEditTools(row);
+    if(bubble.querySelector("img.sticker-message-image[data-sticker-message-id]"))return true;
+    const image=document.createElement("img");image.className="sticker-message-image";image.dataset.stickerMessageId=asset.message_id;image.alt=asset.title;image.title=asset.title;image.decoding="async";
+    image.addEventListener("error",()=>{if(!contextIsCurrent(ctx)||!row.isConnected||!bubble.contains(image))return;const key=rowLookupKey(ctx,asset.message_id);verifiedStickerAssets.delete(key);const attempt=rowLookupState.get(row);if(attempt&&attempt.key===key)attempt.status="failed";image.remove();bubble.classList.remove("sticker-message-bubble");bubble.textContent="[ملصق]"},{once:true});
+    bubble.classList.add("sticker-message-bubble");bubble.replaceChildren(image);image.src=asset.image_data;return true;
+  }
+  function rowLookupKey(ctx,id){return`${ctx.accountId}:${ctx.sessionToken}:${ctx.viewToken}:${ctx.conversationId}:${id}`}
+  function scanStickerRows(){
+    const ctx=captureContext();if(!ctx){clearStickerContext();return}
+    const activeKey=currentCatalogKey(ctx);
+    if(verifiedContextKey!==activeKey){verifiedStickerAssets.clear();verifiedContextKey=activeKey}
+    if(catalogContextKey&&catalogContextKey!==activeKey){resetCatalog(ctx);if($("stickerOverlay").classList.contains("open"))void loadCatalogPage()}
+    const rows=Array.from(messages.querySelectorAll(".message-row[data-message-id]"));
+    for(const row of rows){
+      const id=row.dataset.messageId;if(!id)continue;
+      const key=rowLookupKey(ctx,id),asset=verifiedStickerAssets.get(key);
+      if(asset){if(!row.querySelector(".message-attachment")&&messageBody(row)==="[ملصق]")paintVerifiedSticker(row,asset,ctx);continue}
+    }
+    const batch=[];
+    for(const row of rows){
+      const id=row.dataset.messageId;if(!id||row.querySelector(".message-attachment")||messageBody(row)!=="[ملصق]")continue;
+      const key=rowLookupKey(ctx,id);let attempt=rowLookupState.get(row);
+      if(!attempt||attempt.key!==key)attempt={key,status:"new",attempts:0,changed:false};
+      if(attempt.status!=="new"&&attempt.status!=="retry")continue;
+      attempt.status="pending";attempt.changed=false;attempt.attempts++;rowLookupState.set(row,attempt);batch.push({id,row,key,attempt});
+      if(batch.length===100)break;
+    }
+    if(batch.length)void lookupStickerAssets(ctx,batch);
+  }
+  function validAssetResponse(data,batch){
+    if(!Array.isArray(data)||data.length>100)return null;
+    const requested=new Map(batch.map(item=>[item.id,item])),seen=new Set(),assets=[];
+    for(const item of data){
+      if(!item||typeof item.message_id!=="string"||!requested.has(item.message_id)||seen.has(item.message_id)||typeof item.title!=="string"||!item.title.trim()||!pngDataUri(item.image_data))return null;
+      seen.add(item.message_id);assets.push(item);
+    }
+    return assets;
+  }
+  async function lookupStickerAssets(ctx,batch){
+    let retry=false;
+    try{
+      const{data,error}=await ctx.client.rpc("rgnoon_message_sticker_assets",{conversation:ctx.conversationId,message_ids:batch.map(item=>item.id)});
+      if(!contextIsCurrent(ctx))return;
+      if(error)throw error;
+      const assets=validAssetResponse(data,batch);if(!assets)throw new Error("استجابة أصول الملصقات غير صالحة.");
+      const byId=new Map(assets.map(asset=>[asset.message_id,asset]));
+      for(const item of batch){
+        if(!contextIsCurrent(ctx))return;
+        const{row,id,key,attempt}=item;
+        if(!row.isConnected||!messages.contains(row)||row.dataset.messageId!==id){rowLookupState.delete(row);continue}
+        if(row.querySelector(".message-attachment")){attempt.status="done";continue}
+        const asset=byId.get(id);
+        if(asset&&messageBody(row)==="[ملصق]"){
+          const confirmed={message_id:id,title:asset.title,image_data:asset.image_data};
+          verifiedStickerAssets.set(key,confirmed);paintVerifiedSticker(row,confirmed,ctx);attempt.status="done";continue;
+        }
+        if(messageBody(row)!=="[ملصق]"){rowLookupState.delete(row);continue}
+        attempt.status=attempt.changed&&attempt.attempts<2?"retry":"done";retry=retry||attempt.status==="retry";
+      }
+    }catch{
+      if(!contextIsCurrent(ctx))return;
+      for(const item of batch){if(!item.row.isConnected)continue;item.attempt.status=item.attempt.changed&&item.attempt.attempts<2?"retry":"failed";retry=retry||item.attempt.status==="retry"}
+    }
+    if(contextIsCurrent(ctx))queueMicrotask(scanStickerRows);
+  }
+  function retryFailedStickerRows(){const ctx=captureContext();if(!ctx)return;for(const row of messages.querySelectorAll(".message-row[data-message-id]")){const attempt=rowLookupState.get(row);if(attempt?.key===rowLookupKey(ctx,row.dataset.messageId||"")&&attempt.status==="failed"){attempt.status="retry";attempt.changed=false}}scanStickerRows()}
+  window.addEventListener("online",retryFailedStickerRows);
+  function onMessageMutations(records){
+    const ctx=captureContext();
+    if(ctx)for(const record of records){
+      const target=record.target.nodeType===Node.ELEMENT_NODE?record.target:record.target.parentElement;
+      const row=target?.closest?.(".message-row[data-message-id]");if(!row)continue;
+      const attempt=rowLookupState.get(row),key=rowLookupKey(ctx,row.dataset.messageId||"");
+      if(!attempt||attempt.key!==key||row.querySelector(".message-attachment")||messageBody(row)!=="[ملصق]")continue;
+      if(attempt.status==="pending")attempt.changed=true;
+      else if((attempt.status==="done"||attempt.status==="failed")&&attempt.attempts<2){attempt.status="retry";rowLookupState.set(row,attempt)}
+    }
+    scanStickerRows();
+  }
+  $("openStickers").addEventListener("click",openStickerCatalog);
+  $("closeStickers").addEventListener("click",()=>close("stickerOverlay"));
+  more.addEventListener("click",()=>void loadCatalogPage());
+  $("stickerOverlay").addEventListener("click",event=>{if(event.target.id==="stickerOverlay")close("stickerOverlay")});
+  new MutationObserver(onMessageMutations).observe(messages,{childList:true,subtree:true,characterData:true});
+  scanStickerRows();
 })();
 </script>
 </body>
