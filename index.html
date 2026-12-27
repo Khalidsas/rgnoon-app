@@ -165,6 +165,54 @@ body[data-hide-social-counts="true"] .social-post [data-social-count="reaction"]
   border-color: var(--brand, #117f73);
 }
 
+.social-preferences__field--account-security {
+  grid-column: 1 / -1;
+}
+
+#accountPasswordForm {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+#accountPasswordForm label {
+  display: grid;
+  gap: 6px;
+}
+
+#accountPasswordForm input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 45px;
+  padding: 8px 12px;
+  border: 1px solid #dce7e2;
+  border-radius: 11px;
+  color: var(--ink, #202a28);
+  background: var(--paper, #fff);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  direction: ltr;
+  text-align: left;
+}
+
+#accountPasswordForm input:focus-visible {
+  outline: 3px solid rgba(17, 127, 115, .24);
+  outline-offset: 2px;
+  border-color: var(--brand, #117f73);
+}
+
+#accountPasswordForm button,
+#accountPasswordStatus {
+  grid-column: 1 / -1;
+}
+
+#accountPasswordStatus {
+  min-height: 1em;
+}
+
 .social-preferences__field small {
   color: var(--muted, #7b8a86);
   font-size: 10px;
@@ -374,7 +422,8 @@ body[data-theme="dark"] .social-preferences {
   border-color: var(--line);
 }
 
-body[data-theme="dark"] .social-preferences__field select {
+body[data-theme="dark"] .social-preferences__field select,
+body[data-theme="dark"] #accountPasswordForm input {
   color: var(--ink);
   background-color: #17211d;
   border-color: #40534b;
@@ -439,6 +488,10 @@ body[data-theme="dark"] select:focus-visible {
 
   .social-preferences__field {
     padding: 12px;
+  }
+
+  #accountPasswordForm {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -580,6 +633,23 @@ body[data-theme="dark"] select:focus-visible {
         <span>توفير البيانات</span>
       </label>
       <small>يؤخر تنزيل صور وفيديوهات الدردشة والقصص حتى تختار فتحها. لا ينشئ نسخًا منخفضة الدقة.</small>
+    </div>
+    <div class="social-preferences__field social-preferences__field--account-security">
+      <b>تغيير كلمة المرور</b>
+      <form id="accountPasswordForm" autocomplete="on">
+        <label for="accountCurrentPassword">كلمة المرور الحالية
+          <input id="accountCurrentPassword" type="password" autocomplete="current-password" minlength="8" required>
+        </label>
+        <label for="accountNewPassword">كلمة المرور الجديدة
+          <input id="accountNewPassword" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label for="accountConfirmPassword">تأكيد كلمة المرور الجديدة
+          <input id="accountConfirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <button class="soft-btn" id="accountPasswordSubmit" type="submit">تغيير كلمة المرور</button>
+        <small id="accountPasswordStatus" aria-live="polite">أدخل كلمة المرور الحالية للتحقق، ثم اختر كلمة جديدة من 8 أحرف على الأقل.</small>
+      </form>
+      <small>يتم التحقق والتحديث عبر Supabase Auth؛ لا تحفظ إعدادات التطبيق كلمات المرور.</small>
     </div>
   </div>
 </section>
@@ -2656,6 +2726,62 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     if (event.key !== key) return;
     control.checked = event.newValue === "true";
     document.body.dataset.dataSaver = String(control.checked);
+  });
+})();
+</script>
+<script id="rgnoon-account-password-change">
+(() => {
+  const form = document.getElementById("accountPasswordForm");
+  const status = document.getElementById("accountPasswordStatus");
+  const button = document.getElementById("accountPasswordSubmit");
+  if (!form || !status || !button) return;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const current = document.getElementById("accountCurrentPassword").value;
+    const next = document.getElementById("accountNewPassword").value;
+    const confirm = document.getElementById("accountConfirmPassword").value;
+    if (!sb || !user?.email) {
+      status.textContent = "سجّل الدخول إلى حسابك أولًا لتغيير كلمة المرور.";
+      return;
+    }
+    if (next.length < 8) {
+      status.textContent = "كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف.";
+      return;
+    }
+    if (next !== confirm) {
+      status.textContent = "كلمتا المرور الجديدتان غير متطابقتين.";
+      return;
+    }
+    if (current === next) {
+      status.textContent = "اختر كلمة مرور جديدة مختلفة عن الحالية.";
+      return;
+    }
+    button.disabled = true;
+    status.textContent = "جارٍ التحقق من كلمة المرور الحالية…";
+    const session = socialCaptureSession(), email = user.email;
+    let verifier = null;
+    try {
+      verifier = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+      const { data: verified, error: verifyError } = await verifier.auth.signInWithPassword({ email, password: current });
+      if (verifyError || verified?.user?.id !== session.accountId) throw Object.assign(new Error("verify"), { stage: "verify" });
+      if (!socialSessionIsCurrent(session)) throw Object.assign(new Error("session"), { stage: "session" });
+      status.textContent = "تم التحقق؛ جارٍ تحديث كلمة المرور…";
+      const { error: updateError } = await session.client.auth.updateUser({ password: next });
+      if (updateError) throw updateError;
+      status.textContent = "تم تغيير كلمة المرور.";
+      if (typeof toast === "function") toast("تم تغيير كلمة المرور.");
+    } catch (error) {
+      status.textContent = error?.stage === "verify"
+        ? "تعذر التحقق من كلمة المرور الحالية؛ راجعها واتصل بالإنترنت ثم أعد المحاولة."
+        : error?.stage === "session" ? "تغيرت جلسة الحساب؛ سجّل الدخول مجددًا ثم أعد المحاولة."
+        : "تعذر تحديث كلمة المرور عبر خدمة الحساب؛ يمكنك استخدام استعادة كلمة المرور بالبريد.";
+    } finally {
+      if (verifier) await verifier.auth.signOut({ scope: "local" }).catch(() => {});
+      form.reset();
+      button.disabled = false;
+    }
   });
 })();
 </script>
