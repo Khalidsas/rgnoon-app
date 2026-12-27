@@ -1651,6 +1651,16 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 .feature20-counter{color:var(--muted);white-space:nowrap}
 .feature20-copy-message{align-self:flex-start;padding:4px 8px!important;font-size:10px!important}
 .social-post-footer select,.social-circle-select{max-width:100%;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px}
+#feedList .social-post-footer{align-items:center;align-content:flex-start;flex-wrap:wrap;gap:5px}
+#feedList .social-post-footer>[data-feature20-save],#feedList .social-post-footer>[data-feature20-copy-post],#feedList .social-post-footer>[data-feature20-goal-tag]{height:36px;min-height:36px;flex:0 1 auto}
+.feature20-category-buttons{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;margin-inline:2px}
+.feature20-category-buttons[hidden]{display:none!important}
+.feature20-category-choice{box-sizing:border-box;width:44px!important;height:44px!important;min-width:44px;min-height:44px!important;max-width:44px;padding:3px 1px!important;display:flex;flex:0 0 44px;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid var(--line);border-radius:11px;background:var(--paper);color:var(--ink);font:inherit;font-size:10px;line-height:1.1;cursor:pointer}
+.feature20-category-choice.social-selected{border-color:#9bcfc3;background:var(--brand-soft);color:var(--brand)}
+.feature20-category-choice__icon{font-size:15px;line-height:1}
+.feature20-category-choice__label{font-size:9px;line-height:1;white-space:nowrap;color:var(--muted)}
+.feature20-category-choice[aria-pressed="true"] .feature20-category-choice__label{color:inherit}
+.feature20-category-choice:focus-visible{outline:3px solid rgba(17,127,115,.25);outline-offset:2px}
 .circle-scope-note{display:block;color:var(--muted);padding:8px 4px;line-height:1.5}
 .social-post[hidden]{display:none!important}
 @media(max-width:860px){.feature20-toolbar{grid-template-columns:1fr 1fr;padding:9px}.feature20-search-label,#feature20FeedScope{grid-column:1/-1}.feature20-toolbar .soft-btn{font-size:10px}}
@@ -1665,6 +1675,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   const savedCategoryKey = accountId => `rgnoon.savedPostCategories.${encodeURIComponent(accountId)}`;
   const postGoalKey = accountId => `rgnoon.postGoals.${encodeURIComponent(accountId)}`;
   const savedCategories = [["learn", "تعلم سريع / Quick learning"], ["tool", "أداة مفيدة / Useful tool"], ["later", "قراءة لاحقًا / Read later"]];
+  const savedCategoryVisuals = {learn:{icon:"✦",shortAr:"تعلّم",shortEn:"Learn",ar:"تعلم سريع",en:"Quick learning"},tool:{icon:"⚙︎",shortAr:"أداة",shortEn:"Tool",ar:"أداة مفيدة",en:"Useful tool"},later:{icon:"◷",shortAr:"لاحقًا",shortEn:"Later",ar:"قراءة لاحقًا",en:"Read later"}};
   const postGoals = [["discussion", "نقاشات / Discussions"], ["project", "مشاريع وأدوات / Projects & tools"]];
   const postDrafts = new Map(); // memory-only; never persisted
   let currentDraftOwner = null;
@@ -1726,6 +1737,17 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   function addCategoryOptions(select, includeAll = false) {
     if (includeAll) { const option = document.createElement("option"); option.value = "all"; option.textContent = "كل المحفوظات / All saved"; select.append(option); }
     for (const [value, text] of savedCategories) { const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option); }
+  }
+  function updateSavedCategoryButtons(group, selected) {
+    if (!group) return;
+    group.setAttribute("aria-label", label("تصنيف المنشور المحفوظ على هذا الجهاز", "Saved post category on this device"));
+    for (const button of group.querySelectorAll("button[data-saved-category]")) {
+      const visual = savedCategoryVisuals[button.dataset.savedCategory]; if (!visual) continue;
+      const active = button.dataset.savedCategory === selected, fullLabel = label(visual.ar, visual.en);
+      button.classList.toggle("social-selected", active); button.setAttribute("aria-pressed", String(active));
+      button.title = fullLabel; button.setAttribute("aria-label", fullLabel);
+      const shortLabel = button.querySelector(".feature20-category-choice__label"); if (shortLabel) shortLabel.textContent = label(visual.shortAr, visual.shortEn);
+    }
   }
   function copyText(text) {
     const value = String(text || "");
@@ -1845,14 +1867,20 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
         });
         const copy = document.createElement("button"); copy.type = "button"; copy.className = "soft-btn social-action"; copy.dataset.feature20CopyPost = "true";
         copy.addEventListener("click", () => copyWithNotice(card.querySelector(".social-post-body")?.textContent || ""));
-        const category = document.createElement("select"); category.dataset.feature20Category = "true"; category.setAttribute("aria-label", label("تصنيف المنشور المحفوظ على هذا الجهاز", "Saved post category on this device")); addCategoryOptions(category);
-        category.addEventListener("change", () => { const postId = card.dataset.postId; if (!user?.id || !postId || !savedIds.has(postId)) return; const categories = readSavedCategories(user.id); categories[postId] = category.value; writeSavedCategories(user.id, categories); applyFeedView(); });
+        const category = document.createElement("div"); category.className = "feature20-category-buttons"; category.dataset.feature20Category = "true"; category.setAttribute("role", "group");
+        for (const [value] of savedCategories) {
+          const visual = savedCategoryVisuals[value], choice = document.createElement("button"); choice.type = "button"; choice.className = "feature20-category-choice"; choice.dataset.savedCategory = value;
+          const icon = document.createElement("span"); icon.className = "feature20-category-choice__icon"; icon.setAttribute("aria-hidden", "true"); icon.textContent = visual.icon;
+          const shortLabel = document.createElement("span"); shortLabel.className = "feature20-category-choice__label"; shortLabel.textContent = label(visual.shortAr, visual.shortEn); choice.append(icon, shortLabel);
+          choice.addEventListener("click", () => { const postId = card.dataset.postId; if (!user?.id || !postId || !savedIds.has(postId)) return; const categories = readSavedCategories(user.id); categories[postId] = value; writeSavedCategories(user.id, categories); updateSavedCategoryButtons(category, value); applyFeedView(); });
+          category.append(choice);
+        }
         const goalTag = document.createElement("select"); goalTag.className = "social-circle-select"; goalTag.dataset.feature20GoalTag = "true"; goalTag.setAttribute("aria-label", label("تصنيف الموضوع محليًا لهذا الجهاز", "Tag topic locally on this device")); addPostGoalOptions(goalTag);
         goalTag.addEventListener("change", () => { const postId = card.dataset.postId; if (!user?.id || !postId) return; const goals = readPostGoals(user.id); if (goalTag.value) goals[postId] = goalTag.value; else delete goals[postId]; writePostGoals(user.id, goals); applyFeedView(); });
         const footer = card.querySelector(".social-post-footer"); footer?.prepend(save, category, goalTag, copy);
       }
       updateSaveLabel(save, id);
-      const category = card.querySelector("[data-feature20-category]"); if (category) { category.hidden = !savedIds.has(id); category.value = categoryMap[id] || "later"; }
+      const category = card.querySelector("[data-feature20-category]"); if (category) { category.hidden = !savedIds.has(id); updateSavedCategoryButtons(category, categoryMap[id] || "later"); }
       const goalTag = card.querySelector("[data-feature20-goal-tag]"); if (goalTag) goalTag.value = postGoalMap[id] || "";
       const copy = card.querySelector("[data-feature20-copy-post]"); if (copy) copy.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص");
       list.append(card);
@@ -1879,7 +1907,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     document.querySelectorAll("[data-feature20-copy-post]").forEach(button => button.textContent = label("نسخ النص / Copy text", "Copy text / نسخ النص"));
     document.querySelectorAll("[data-feature20-save]").forEach(button => updateSaveLabel(button, button.closest(".social-post")?.dataset.postId));
     byId("feature20SavedCategory")?.setAttribute("aria-label", label("تصنيف المحفوظات على هذا الجهاز", "Saved category on this device"));
-    document.querySelectorAll("[data-feature20-category]").forEach(select => select.setAttribute("aria-label", label("تصنيف المنشور المحفوظ على هذا الجهاز", "Saved post category on this device")));
+    document.querySelectorAll("[data-feature20-category]").forEach(group => { const active = group.querySelector("[data-saved-category][aria-pressed='true']")?.dataset.savedCategory || "later"; updateSavedCategoryButtons(group, active); });
     updateSavedModeButton(); updateDraftCounter();
   }
 
