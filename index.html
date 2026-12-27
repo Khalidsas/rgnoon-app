@@ -3130,7 +3130,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   }
   function openStickerCatalog(){
     const ctx=captureContext();if(!ctx){toast("سجّل الدخول وافتح محادثة أولًا لعرض الملصقات.");return}
-    if(catalogContextKey!==currentCatalogKey(ctx))resetCatalog(ctx);
+    resetCatalog(ctx);
     open("stickerOverlay");retryFailedStickerRows();
     if(!catalogRows.size&&catalogHasMore)void loadCatalogPage();
   }
