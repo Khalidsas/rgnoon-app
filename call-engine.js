@@ -69,6 +69,7 @@ export class CallEngine {
   getState() {
     return Object.freeze({ phase: this.phase, callId: this.session?.callId ?? null, generation: this.session?.generation ?? null,
       peerId: this.session?.peerId ?? null, direction: this.session?.direction ?? null, detail: this.detail,
+      muted: Boolean(this.session && !this.session.closed && this.session.muted),
       audioPlaybackBlocked: Boolean(this.session?.audioPlaybackBlocked) });
   }
 
@@ -201,6 +202,22 @@ export class CallEngine {
   }
 
   async end() { return this.hangup(); }
+
+  async setMuted(muted) {
+    const session = this.session;
+    await this.ready;
+    await this._assertCurrentAccount();
+    if (!this._isCurrent(session) || !['connected', 'reconnecting'].includes(this.phase)) {
+      throw new Error('لا توجد مكالمة صوتية نشطة.');
+    }
+    const tracks = (session.localStream?.getAudioTracks?.() ?? []).filter((track) => track.readyState === 'live');
+    if (!tracks.length) throw new Error('الميكروفون غير متاح.');
+    for (const track of tracks) track.enabled = !muted;
+    if (!tracks.every((track) => track.enabled === !muted)) throw new Error('تعذر تحديث حالة الميكروفون.');
+    session.muted = Boolean(muted);
+    this._publish(this.phase, this.detail);
+    return session.muted;
+  }
 
   setAudioElement(element) {
     const nextElement = element ?? null;
@@ -402,7 +419,7 @@ export class CallEngine {
     return { callId, generation, peerId, direction, role, ownerId: this.accountId, localStream: null, pc: null, pendingIce: [], iceFingerprints: new Set(),
       seenSignalIds: new Set(), pendingSignals: [], pendingSignalIds: new Set(), creatingCall: false,
       remoteDescriptionSet: false, offerStarted: false, ringTimer: null, disconnectTimer: null,
-      audioPlaybackBlocked: false, closed: false, target };
+      audioPlaybackBlocked: false, muted: false, closed: false, target };
   }
 
   _armRingTimeout(session) {

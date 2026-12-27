@@ -2364,7 +2364,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   };
   // PostgreSQL UUID columns may contain legacy values with non-RFC version/variant bits.
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const state = { engine: null, engineState: { phase: "idle", detail: null }, target: null, muted: false, ownerId: null, lastError: null };
+  const state = { engine: null, engineState: { phase: "idle", detail: null }, target: null, muted: false, muting: false, ownerId: null, lastError: null };
   const overlay = el("voiceCallOverlay");
   const statusNode = el("voiceCallStatus"), audioNode = el("voiceAudioStatus"), errorNode = el("voiceCallError");
   const targetNode = el("voiceCallTarget"), acceptButton = el("voiceAccept"), rejectButton = el("voiceReject");
@@ -2375,14 +2375,20 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   function labelForPhase(phase) { return phaseLabels[phase] || "حالة المكالمة غير معروفة"; }
   function setUIError(text) { state.lastError = text || ""; if (errorNode) { errorNode.textContent = state.lastError; errorNode.hidden = !state.lastError; } }
   function render(next) {
-    if (next && typeof next === "object") state.engineState = { ...state.engineState, ...next };
+    if (next && typeof next === "object") {
+      const previousCallId = state.engineState?.callId;
+      state.engineState = { ...state.engineState, ...next };
+      if (next.callId && previousCallId && next.callId !== previousCallId) state.muted = false;
+      if (typeof next.muted === "boolean") state.muted = next.muted;
+      if (["idle", "ended", "rejected", "cancelled", "failed"].includes(next.phase)) state.muted = false;
+    }
     const s = state.engineState || {};
     if (statusNode) statusNode.textContent = labelForPhase(s.phase);
     if (targetNode) targetNode.textContent = state.target?.display_name || state.target?.username || (s.peerId ? `الحساب ${s.peerId}` : "لم يُحدد حساب");
     if (acceptButton) acceptButton.hidden = s.phase !== "incoming";
     if (rejectButton) rejectButton.hidden = s.phase !== "incoming";
     if (endButton) { endButton.hidden = ["idle", "incoming", "ended", "rejected", "cancelled", "failed"].includes(s.phase); endButton.textContent = s.phase === "calling" || s.phase === "requesting-media" ? "إلغاء الاتصال" : "إنهاء المكالمة"; }
-    if (muteButton) { muteButton.hidden = s.phase !== "connected" && s.phase !== "reconnecting"; muteButton.disabled = true; muteButton.title = "الكتم غير مدعوم في محرك الصوت الحالي"; muteButton.textContent = "الكتم غير مدعوم"; }
+    if (muteButton) { const supported = typeof state.engine?.setMuted === "function"; muteButton.hidden = s.phase !== "connected" && s.phase !== "reconnecting"; muteButton.disabled = !supported || state.muting; muteButton.title = supported ? (state.muted ? "إعادة تشغيل الميكروفون" : "كتم الميكروفون") : "الكتم غير مدعوم في محرك الصوت الحالي"; muteButton.textContent = supported ? (state.muted ? "إلغاء الكتم" : "كتم الميكروفون") : "الكتم غير مدعوم"; muteButton.setAttribute("aria-pressed", String(state.muted)); }
     if (audioNode) audioNode.textContent = s.audioPlaybackBlocked ? "الصوت البعيد متوقف حتى تسمح بتشغيله" : (s.phase === "connected" ? "الصوت نشط بحسب حالة المحرك" : "لا يوجد صوت متصل حاليًا");
     if (s.detail && detailLabels[s.detail]) setUIError(detailLabels[s.detail]);
     else if (["connected", "incoming", "calling", "connecting", "requesting-media", "reconnecting"].includes(s.phase)) setUIError("");
@@ -2444,7 +2450,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       const startSequence = (state.startSequence || 0) + 1, requestOwner = ownId();
       state.startSequence = startSequence; state.target = { ...target, conversationId: target.conversationId || null }; state.ownerId = requestOwner; state.muted = false; state.starting = true; setUIError(""); visible(true);
       if (!state.engine) { if (state.startSequence === startSequence) state.starting = false; state.engineState = { phase: "failed", peerId: id, detail: "engine-not-connected" }; render(state.engineState); setUIError(detailLabels["engine-not-connected"]); return false; }
-      state.engineState = { phase: "requesting-media", peerId: id, direction: "outgoing", detail: null }; render(state.engineState);
+      state.engineState = { phase: "requesting-media", callId: null, peerId: id, direction: "outgoing", muted: false, detail: null }; render(state.engineState);
       try { await engineAction("start", id, { id, conversationId: state.target.conversationId, source: state.target.source || "account-row" }); return true; }
       catch (error) { if (state.startSequence !== startSequence || ownId() !== requestOwner) return false; state.engineState = { phase: "failed", peerId: id, direction: "outgoing", detail: error?.name || "call-failed" }; render(state.engineState); setUIError(mapError(error)); return false; }
       finally { if (state.startSequence === startSequence) state.starting = false; }
@@ -2459,10 +2465,21 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     },
     async setMuted(muted) {
       if (!state.engine || typeof state.engine.setMuted !== "function") { setUIError(detailLabels["mute-unsupported"]); return false; }
-      try { await state.engine.setMuted(!!muted); state.muted = !!muted; setUIError(""); render(); return true; } catch (error) { setUIError(mapError(error)); return false; }
+      if (state.muting) return false;
+      const engine = state.engine, owner = state.ownerId, callId = state.engineState?.callId;
+      let failure = "";
+      state.muting = true; render();
+      try {
+        await engine.setMuted(!!muted);
+        if (state.engine !== engine || state.ownerId !== owner || state.engineState?.callId !== callId || !["connected", "reconnecting"].includes(state.engineState?.phase)) return false;
+        if (state.muted !== !!muted) throw new Error("تعذر التحقق من حالة الميكروفون.");
+        setUIError(""); return true;
+      }
+      catch (error) { failure = mapError(error); return false; }
+      finally { state.muting = false; render(); if (failure && state.engine === engine && state.ownerId === owner && state.engineState?.callId === callId) setUIError(failure); }
     },
     async resumeAudio() { try { await engineAction("resumeAudioPlayback"); setUIError(""); return true; } catch (error) { setUIError(mapError(error)); return false; } },
-    receiveIncoming(callState) { state.target = callState?.peer ? { ...callState.peer } : (callState?.peerId ? { id: callState.peerId } : null); render({ ...callState, phase: "incoming" }); visible(true); },
+    receiveIncoming(callState) { state.target = callState?.peer ? { ...callState.peer } : (callState?.peerId ? { id: callState.peerId } : null); state.muted = false; render({ ...callState, muted: false, phase: "incoming" }); visible(true); },
     update(callState) { render(callState); },
     async cleanup(reason = "ended") {
       if (cleanupPromise) return cleanupPromise;
