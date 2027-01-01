@@ -3100,11 +3100,12 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     if($("stickerOverlay").classList.contains("open"))close("stickerOverlay");
   }
   function addCatalogCard(sticker){
+    const lockedLabel=sticker.access_mode==="grant"?"مقفل — بانتظار منح الإدارة":sticker.access_mode==="verified"?"مقفل — يتطلب الشارة الرسمية":"مقفل";
     const button=document.createElement("button");button.type="button";button.className="sticker-card";button.disabled=!sticker.can_send;
-    button.setAttribute("aria-label",sticker.can_send?`إرسال الملصق: ${sticker.title}`:`${sticker.title} — غير متاح للإرسال`);
+    button.setAttribute("aria-label",sticker.can_send?`إرسال الملصق: ${sticker.title}`:`${sticker.title} — ${lockedLabel}`);
     const image=document.createElement("img");image.alt=sticker.title;image.loading="lazy";image.decoding="async";image.addEventListener("error",()=>{button.disabled=true;image.remove();const error=document.createElement("span");error.textContent="تعذر عرض صورة الملصق";button.insertBefore(error,title)} ,{once:true});
     const title=document.createElement("span");title.textContent=sticker.title;button.append(image,title);image.src=sticker.image_data;
-    if(!sticker.can_send){const access=document.createElement("span");access.textContent="غير متاح للإرسال";button.append(access)}
+    if(!sticker.can_send){const access=document.createElement("span");access.textContent=lockedLabel;button.append(access)}
     if(sticker.can_send)button.addEventListener("click",()=>void sendSticker(sticker,button));
     catalog.append(button);
   }
