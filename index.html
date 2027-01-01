@@ -3154,7 +3154,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     if(sendingMessage||mediaBusy||voiceRecorder||voiceBlob||$("messageFile").files?.length){toast("أكمل إرسال الرسالة أو المرفق الحالي قبل إرسال ملصق.");return}
     stickerSendBusy=true;sendingMessage=true;const priorDisabled=$("sendMessage").disabled,sendToken=++stickerSendSequence;$("sendMessage").disabled=true;if(button)button.disabled=true;
     try{
-      const{data,error}=await ctx.client.rpc("rgnoon_send_sticker",{conversation:ctx.conversationId,sticker:sticker.sticker_id});
+      const{data,error}=await ctx.client.rpc("rgnoon_send_sticker",{p_conversation_id:ctx.conversationId,p_sticker_id:sticker.sticker_id});
       if(!contextIsCurrent(ctx))return;
       if(error)throw error;
       const sent=validSentMessage(data,ctx);if(!sent)throw new Error("لم يُرجع الخادم تأكيدًا صالحًا لإرسال الملصق.");
@@ -3212,7 +3212,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   async function lookupStickerAssets(ctx,batch){
     let retry=false;
     try{
-      const{data,error}=await ctx.client.rpc("rgnoon_message_sticker_assets",{conversation:ctx.conversationId,message_ids:batch.map(item=>item.id)});
+      const{data,error}=await ctx.client.rpc("rgnoon_message_sticker_assets",{p_conversation_id:ctx.conversationId,p_message_ids:batch.map(item=>item.id)});
       if(!contextIsCurrent(ctx))return;
       if(error)throw error;
       const assets=validAssetResponse(data,batch);if(!assets)throw new Error("استجابة أصول الملصقات غير صالحة.");
