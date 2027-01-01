@@ -3080,7 +3080,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
 (()=>{
   const catalog=$("stickerCatalog"),state=$("stickerState"),more=$("stickerMore"),messages=$("messages");
   if(!catalog||!state||!more||!messages)return;
-  let catalogRows=new Map(),catalogAfter=0,catalogHasMore=true,catalogLoading=false,catalogContextKey="",catalogRequestToken=0;
+  let catalogRows=new Map(),catalogAfter=0,catalogHasMore=true,catalogLoading=false,catalogRefreshing=false,catalogPageCount=0,catalogRefreshTimer=null,catalogContextKey="",catalogRequestToken=0;
   let stickerSendBusy=false,stickerSendSequence=0,verifiedContextKey="";
   const rowLookupState=new WeakMap(),verifiedStickerAssets=new Map();
   const pngDataUri=value=>typeof value==="string"&&value.startsWith("data:image/png;base64,")&&(value.length-"data:image/png;base64,".length)%4===0&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value);
@@ -3091,29 +3091,33 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   function contextIsCurrent(ctx){return !!ctx&&sb===ctx.client&&user?.id===ctx.accountId&&sessionGeneration===ctx.sessionToken&&conversationViewToken===ctx.viewToken&&activeConversation?.id===ctx.conversationId}
   function currentCatalogKey(ctx){return`${ctx.accountId}:${ctx.sessionToken}:${ctx.viewToken}:${ctx.conversationId}`}
   function resetCatalog(ctx){
-    catalogRows=new Map();catalogAfter=0;catalogHasMore=true;catalogLoading=false;catalogContextKey=currentCatalogKey(ctx);catalogRequestToken++;
+    catalogRows=new Map();catalogAfter=0;catalogHasMore=true;catalogLoading=false;catalogRefreshing=false;catalogPageCount=0;catalogContextKey=currentCatalogKey(ctx);catalogRequestToken++;
     catalog.replaceChildren();more.hidden=true;state.textContent="جارٍ تحميل الملصقات…";
   }
   function clearStickerContext(){
-    verifiedStickerAssets.clear();verifiedContextKey="";
-    if(catalogContextKey||catalogRows.size){catalogRows=new Map();catalogAfter=0;catalogHasMore=true;catalogLoading=false;catalogContextKey="";catalogRequestToken++;catalog.replaceChildren();more.hidden=true;state.textContent="افتح محادثة لعرض الملصقات."}
+    stopCatalogRefresh();verifiedStickerAssets.clear();verifiedContextKey="";
+    if(catalogContextKey||catalogRows.size){catalogRows=new Map();catalogAfter=0;catalogHasMore=true;catalogLoading=false;catalogRefreshing=false;catalogPageCount=0;catalogContextKey="";catalogRequestToken++;catalog.replaceChildren();more.hidden=true;state.textContent="افتح محادثة لعرض الملصقات."}
     if($("stickerOverlay").classList.contains("open"))close("stickerOverlay");
   }
+  function lockedStickerLabel(sticker){return sticker.access_mode==="grant"?"مقفل — بانتظار منح الإدارة":sticker.access_mode==="verified"?"مقفل — يتطلب الشارة الرسمية":"مقفل"}
   function addCatalogCard(sticker){
-    const lockedLabel=sticker.access_mode==="grant"?"مقفل — بانتظار منح الإدارة":sticker.access_mode==="verified"?"مقفل — يتطلب الشارة الرسمية":"مقفل";
-    const button=document.createElement("button");button.type="button";button.className="sticker-card";button.disabled=!sticker.can_send;
-    button.setAttribute("aria-label",sticker.can_send?`إرسال الملصق: ${sticker.title}`:`${sticker.title} — ${lockedLabel}`);
-    const image=document.createElement("img");image.alt=sticker.title;image.loading="lazy";image.decoding="async";image.addEventListener("error",()=>{button.disabled=true;image.remove();const error=document.createElement("span");error.textContent="تعذر عرض صورة الملصق";button.insertBefore(error,title)} ,{once:true});
-    const title=document.createElement("span");title.textContent=sticker.title;button.append(image,title);image.src=sticker.image_data;
-    if(!sticker.can_send){const access=document.createElement("span");access.textContent=lockedLabel;button.append(access)}
-    if(sticker.can_send)button.addEventListener("click",()=>void sendSticker(sticker,button));
-    catalog.append(button);
+    const button=document.createElement("button");button.type="button";button.className="sticker-card";button.dataset.stickerId=String(sticker.sticker_id);
+    const image=document.createElement("img");image.alt=sticker.title;image.loading="lazy";image.decoding="async";image.addEventListener("error",()=>{button.dataset.imageError="true";button.disabled=true;image.remove();const error=document.createElement("span");error.textContent="تعذر عرض صورة الملصق";button.insertBefore(error,title)},{once:true});
+    const title=document.createElement("span");title.className="sticker-card-title";title.textContent=sticker.title;button.append(image,title);image.src=sticker.image_data;
+    button.addEventListener("click",()=>{const current=catalogRows.get(Number(button.dataset.stickerId));if(current?.can_send)void sendSticker(current,button)});
+    updateCatalogCard(sticker,button);catalog.append(button);
   }
-  function validCatalogPage(data,after){
+  function updateCatalogCard(sticker,button=catalog.querySelector(`[data-sticker-id="${sticker.sticker_id}"]`)){
+    if(!button){addCatalogCard(sticker);return}
+    const title=button.querySelector(".sticker-card-title"),image=button.querySelector("img");if(title)title.textContent=sticker.title;if(image)image.alt=sticker.title;
+    const lockedLabel=lockedStickerLabel(sticker);button.disabled=!sticker.can_send||button.dataset.imageError==="true";button.setAttribute("aria-label",sticker.can_send?`إرسال الملصق: ${sticker.title}`:`${sticker.title} — ${lockedLabel}`);
+    let access=button.querySelector(".sticker-card-lock");if(sticker.can_send){access?.remove()}else{if(!access){access=document.createElement("span");access.className="sticker-card-lock";button.append(access)}access.textContent=lockedLabel}
+  }
+  function validCatalogPage(data,after,checkCurrent=true){
     if(!Array.isArray(data)||data.length>60)return null;
     const seen=new Set(),page=[];let previous=after;
     for(const row of data){
-      if(!row||typeof row.sticker_id!=="number"||!Number.isSafeInteger(row.sticker_id)||row.sticker_id<=previous||typeof row.title!=="string"||!row.title.trim()||!(["open","grant","verified"].includes(row.access_mode))||typeof row.can_send!=="boolean"||!pngDataUri(row.image_data)||seen.has(row.sticker_id)||catalogRows.has(row.sticker_id))return null;
+      if(!row||typeof row.sticker_id!=="number"||!Number.isSafeInteger(row.sticker_id)||row.sticker_id<=previous||typeof row.title!=="string"||!row.title.trim()||!(["open","grant","verified"].includes(row.access_mode))||typeof row.can_send!=="boolean"||!pngDataUri(row.image_data)||seen.has(row.sticker_id)||(checkCurrent&&catalogRows.has(row.sticker_id)))return null;
       previous=row.sticker_id;seen.add(row.sticker_id);page.push({sticker_id:row.sticker_id,title:row.title,image_data:row.image_data,access_mode:row.access_mode,can_send:row.can_send});
     }
     return page;
@@ -3121,7 +3125,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   async function loadCatalogPage(){
     const ctx=captureContext();if(!ctx){state.textContent="افتح محادثة وسجّل الدخول لعرض الملصقات.";return}
     const key=currentCatalogKey(ctx);if(catalogContextKey!==key)resetCatalog(ctx);
-    if(catalogLoading||!catalogHasMore)return;
+    if(catalogLoading||catalogRefreshing||!catalogHasMore)return;
     const after=catalogAfter,requestToken=++catalogRequestToken;catalogLoading=true;more.disabled=true;more.hidden=false;more.textContent="جارٍ التحميل…";
     try{
       const{data,error}=await ctx.client.rpc("rgnoon_list_stickers",{p_after:after,p_limit:60});
@@ -3131,17 +3135,32 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       if(!page)throw new Error("استجابة كتالوج الملصقات غير صالحة؛ لم تُضف أي عناصر.");
       for(const sticker of page){catalogRows.set(sticker.sticker_id,sticker);addCatalogCard(sticker)}
       if(page.length)catalogAfter=page[page.length-1].sticker_id;
-      catalogHasMore=page.length===60;
+      catalogPageCount++;catalogHasMore=page.length===60;
       state.textContent=catalogRows.size?"اختر ملصقًا لإرساله في المحادثة الحالية.":"لا توجد ملصقات متاحة للعرض.";
     }catch(error){if(contextIsCurrent(ctx)&&requestToken===catalogRequestToken)state.textContent=`تعذر تحميل الملصقات: ${error?.message||"خطأ غير متوقع"}`}
     finally{
       if(contextIsCurrent(ctx)&&requestToken===catalogRequestToken){catalogLoading=false;more.disabled=false;more.hidden=!catalogHasMore;more.textContent="عرض المزيد"}
     }
   }
+  async function refreshLoadedCatalog(){
+    const ctx=captureContext();if(!ctx||!$("stickerOverlay").classList.contains("open")||catalogLoading||catalogRefreshing)return;
+    if(catalogContextKey!==currentCatalogKey(ctx)){resetCatalog(ctx);void loadCatalogPage();return}
+    const requestToken=++catalogRequestToken,pagesToRefresh=Math.max(1,catalogPageCount),freshRows=new Map();let after=0,pages=0,lastPageLength=0;catalogRefreshing=true;
+    try{
+      while(pages<pagesToRefresh){
+        const{data,error}=await ctx.client.rpc("rgnoon_list_stickers",{p_after:after,p_limit:60});if(!contextIsCurrent(ctx)||requestToken!==catalogRequestToken||!$("stickerOverlay").classList.contains("open"))return;if(error)throw error;
+        const page=validCatalogPage(data,after,false);if(!page)throw new Error("invalid sticker catalog refresh");for(const sticker of page)freshRows.set(sticker.sticker_id,sticker);pages++;lastPageLength=page.length;if(page.length)after=page[page.length-1].sticker_id;if(page.length<60)break;
+      }
+      if(!contextIsCurrent(ctx)||requestToken!==catalogRequestToken)return;
+      for(const id of catalogRows.keys())if(!freshRows.has(id))catalog.querySelector(`[data-sticker-id="${id}"]`)?.remove();
+      catalogRows=freshRows;for(const sticker of freshRows.values())updateCatalogCard(sticker);catalogAfter=after;catalogPageCount=pages;catalogHasMore=lastPageLength===60;more.hidden=!catalogHasMore;more.disabled=false;more.textContent="عرض المزيد";state.textContent=catalogRows.size?"اختر ملصقًا لإرساله في المحادثة الحالية.":"لا توجد ملصقات متاحة للعرض.";
+    }catch{}finally{if(requestToken===catalogRequestToken)catalogRefreshing=false}
+  }
+  function stopCatalogRefresh(){if(catalogRefreshTimer){clearTimeout(catalogRefreshTimer);catalogRefreshTimer=null}}
+  function scheduleCatalogRefresh(){stopCatalogRefresh();if(!$("stickerOverlay").classList.contains("open"))return;catalogRefreshTimer=setTimeout(()=>{catalogRefreshTimer=null;if(!$("stickerOverlay").classList.contains("open"))return;void refreshLoadedCatalog().finally(scheduleCatalogRefresh)},3000)}
   function openStickerCatalog(){
     const ctx=captureContext();if(!ctx){toast("سجّل الدخول وافتح محادثة أولًا لعرض الملصقات.");return}
-    resetCatalog(ctx);
-    open("stickerOverlay");retryFailedStickerRows();
+    resetCatalog(ctx);open("stickerOverlay");retryFailedStickerRows();scheduleCatalogRefresh();
     if(!catalogRows.size&&catalogHasMore)void loadCatalogPage();
   }
   function validSentMessage(value,ctx){
@@ -3159,7 +3178,7 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
       if(!contextIsCurrent(ctx))return;
       if(error)throw error;
       const sent=validSentMessage(data,ctx);if(!sent)throw new Error("لم يُرجع الخادم تأكيدًا صالحًا لإرسال الملصق.");
-      close("stickerOverlay");
+      stopCatalogRefresh();close("stickerOverlay");
       await renderMessage(sent);
       if(!contextIsCurrent(ctx))return;
       void loadConversations();
@@ -3252,9 +3271,10 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
     scanStickerRows();
   }
   $("openStickers").addEventListener("click",openStickerCatalog);
-  $("closeStickers").addEventListener("click",()=>close("stickerOverlay"));
+  $("closeStickers").addEventListener("click",()=>{stopCatalogRefresh();close("stickerOverlay")});
   more.addEventListener("click",()=>void loadCatalogPage());
-  $("stickerOverlay").addEventListener("click",event=>{if(event.target.id==="stickerOverlay")close("stickerOverlay")});
+  $("stickerOverlay").addEventListener("click",event=>{if(event.target.id==="stickerOverlay"){stopCatalogRefresh();close("stickerOverlay")}});
+  const refreshOnFocus=()=>{if(!document.hidden&&$("stickerOverlay").classList.contains("open"))void refreshLoadedCatalog()};window.addEventListener("focus",refreshOnFocus);document.addEventListener("visibilitychange",refreshOnFocus);
   new MutationObserver(onMessageMutations).observe(messages,{childList:true,subtree:true,characterData:true});
   scanStickerRows();
 })();
