@@ -553,9 +553,11 @@ body[data-theme="dark"] .voice-preview-row audio,body[data-theme="dark"] .messag
 .sticker-card:hover:not(:disabled){border-color:#a8cfc3;background:var(--brand-tint)}.sticker-card:disabled{cursor:not-allowed;opacity:.62}.sticker-card img{width:68px;height:68px;object-fit:contain}.sticker-card span{max-width:100%;overflow-wrap:anywhere}
 .sticker-state{min-height:1.6em;margin:4px 0;color:var(--muted);font-size:12px;line-height:1.6}.sticker-more{width:100%;margin-top:10px}
 .message-bubble.sticker-message-bubble{padding:5px;background:transparent!important}.sticker-message-image{display:block;width:auto;height:auto;max-width:min(190px,60vw);max-height:190px;object-fit:contain;border-radius:0;background:transparent!important}
+.rgnoon-read-aloud-rate-row{display:flex;align-items:center;gap:10px}.rgnoon-read-aloud-rate-row input{flex:1;min-width:0;accent-color:var(--brand)}.rgnoon-read-aloud-rate-value{min-width:3.2em;color:var(--muted);font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
 body[data-theme="dark"] .sticker-card{background:var(--paper);border-color:var(--line);color:var(--ink)}body[data-theme="dark"] .sticker-card:hover:not(:disabled){background:var(--brand-soft)}
 @media(max-width:680px){.sticker-modal{padding:16px}.sticker-catalog{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:7px}.sticker-card img{width:60px;height:60px}}
 </style>
+<script src="./read-aloud-settings.js" defer></script>
 </head>
 <body>
 <div class="app" id="app">
@@ -797,7 +799,7 @@ function updateEditedMessageRow(m){
   bubble.textContent=m.body;
   meta.querySelector(".message-edited")?.remove();
   if(m.edited_at){const label=document.createElement("span");label.className="message-edited";label.textContent=document.documentElement.lang==="en"?"Edited":"معدّلة";meta.append(label)}
-  if(activeReadAloudButton&&meta.contains(activeReadAloudButton))stopMessageSpeech();
+  if(typeof window.stopMessageSpeech==="function")window.stopMessageSpeech();else if(activeReadAloudButton&&meta.contains(activeReadAloudButton))stopMessageSpeech();
   meta.querySelector(".message-read-aloud")?.remove();attachMessageReadAloud(meta,m.body);
 }
 function refreshEditedMessagePreviews(){void loadConversations();if(activeConversation?.kind==="group")void window.RGNOONGroups?.load?.()}
