@@ -567,9 +567,14 @@ body[data-theme="dark"] .sticker-card{background:var(--paper);border-color:var(-
       <span class="status-chip" id="connectionChip"><i></i><span id="connectionText">يلزم إعداد الاتصال</span></span>
       <button class="circle-btn" id="helpBtn" aria-label="المساعدة" title="المساعدة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 4.1 1.7c-1 .9-1.8 1.2-1.8 2.8M12 17h.01"/></svg></button>
       <button class="circle-btn" id="accountBtn" aria-label="الحساب" title="الحساب"><span id="headerAvatar" class="mini-avatar">؟</span></button>
+      <button class="circle-btn rg-notification-trigger" id="rgOpenNotifications" aria-label="الإشعارات" title="الإشعارات" type="button"><span aria-hidden="true">♢</span><span class="rg-notification-badge" id="rgNotificationBadge" aria-hidden="true" hidden></span></button>
       <button class="circle-btn menu-btn" id="menuBtn" aria-label="القائمة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     </div>
   </header>
+  <section id="rgnoonNotifications" class="rg-notification-panel" dir="rtl" hidden aria-labelledby="rgNotificationTitle">
+    <div class="rg-notification-head"><div><h2 id="rgNotificationTitle">الإشعارات</h2><small>آخر 100 إشعار</small><small id="rgNotificationStatus" role="status" aria-live="polite"></small></div><button type="button" class="soft-btn" id="rgMarkAllNotifications">تعليم الكل كمقروء</button></div>
+    <div class="rg-notification-list" id="rgNotificationList" aria-live="polite"></div>
+  </section>
   <main class="main">
     <div class="page-head"><div><div class="crumb" id="crumb">الرئيسية　/　المحادثات</div><h1 id="pageTitle">المحادثات</h1></div><div class="page-head-actions"><button class="soft-btn" id="moreBtn">•••</button><button class="primary" id="newChatBtn">＋　محادثة جديدة</button></div></div>
     <div id="announcementBanner" class="privacy-banner" style="display:none" aria-live="polite"></div>
@@ -3251,6 +3256,68 @@ body[data-theme="dark"] .thread-search-panel{background:var(--paper);border-colo
   $("stickerOverlay").addEventListener("click",event=>{if(event.target.id==="stickerOverlay")close("stickerOverlay")});
   new MutationObserver(onMessageMutations).observe(messages,{childList:true,subtree:true,characterData:true});
   scanStickerRows();
+})();
+</script>
+<style id="rgnoon-notifications-integrated-style">
+.rg-notification-trigger{position:relative}.rg-notification-badge{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;padding:0 4px;border:2px solid var(--paper,#fff);border-radius:999px;background:#c45951;color:#fff;font-size:10px;font-weight:700;line-height:14px;text-align:center;font-variant-numeric:tabular-nums}.rg-notification-badge[hidden]{display:none}.rg-notification-panel{position:fixed;z-index:30;top:80px;inset-inline-end:max(14px,calc((100vw - 1320px)/2));background:var(--paper,#fff);border:1px solid var(--line,#e5ebe8);border-radius:var(--radius,22px);box-shadow:0 12px 38px rgba(41,63,57,.16);overflow:hidden;color:var(--ink,#202a28);width:min(420px,calc(100vw - 28px))}
+.rg-notification-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line,#e5ebe8)}
+.rg-notification-head h2{font-size:17px;margin:0}.rg-notification-head small{color:var(--muted,#7b8a86);font-size:11px}.rg-notification-list{max-height:60vh;overflow:auto}.rg-notification-item{display:flex;gap:10px;padding:13px 16px;border:0;border-bottom:1px solid #edf1ef;background:transparent;width:100%;text-align:right;color:inherit}.rg-notification-item:hover{background:var(--brand-tint,#f2f8f6)}.rg-notification-item.unread{background:var(--brand-soft,#e8f4f1)}.rg-notification-avatar{width:38px;height:38px;border-radius:13px;background:var(--brand-soft,#e8f4f1);color:var(--brand,#117f73);display:grid;place-items:center;font-weight:700;flex:none}.rg-notification-copy{min-width:0;flex:1;font-size:12px;line-height:1.7}.rg-notification-copy b{font-weight:650}.rg-notification-copy small{display:block;color:var(--muted,#7b8a86);font-size:10px}.rg-notification-empty{padding:35px 18px;text-align:center;color:var(--muted,#7b8a86);font-size:12px}
+body[data-theme="dark"] .rg-notification-item{border-color:var(--line)}
+@media(max-width:680px){.rg-notification-panel{top:68px;inset-inline:11px;width:auto}.rg-notification-head{padding:13px 14px}}
+</style>
+
+<script id="rgnoon-notifications-integrated-script">
+(() => {
+  "use strict";
+  const panel=document.getElementById("rgnoonNotifications"),list=document.getElementById("rgNotificationList"),status=document.getElementById("rgNotificationStatus"),all=document.getElementById("rgMarkAllNotifications"),openButton=document.getElementById("rgOpenNotifications"),badge=document.getElementById("rgNotificationBadge");
+  if(!panel||!list||!status||!all||!openButton||!badge)return;
+  const state={accountId:null,generation:0,request:0,open:false,busy:false,inFlight:false,poll:null};
+  const unreadState=new WeakMap();
+  const empty=text=>{list.replaceChildren();const node=document.createElement("div");node.className="rg-notification-empty";node.textContent=text;list.append(node)};
+  const account=()=>typeof sb!=="undefined"&&sb&&typeof user!=="undefined"&&user?.id?String(user.id):null;
+  const current=(id,generation)=>!!id&&id===account()&&generation===state.generation;
+  const clear=(text="سجّل الدخول لعرض إشعاراتك.")=>{state.request++;state.busy=false;state.inFlight=false;status.textContent="";badge.hidden=true;badge.textContent="";empty(text)};
+  const setUnread=count=>{if(!Number.isInteger(count)||count<1){badge.hidden=true;badge.textContent="";return}badge.textContent=count>99?"99+":String(count);badge.hidden=false};
+  const visibleSession=()=>!!account()&&document.visibilityState==="visible";
+  const errorText=()=>document.documentElement.lang==="en"?"Notifications could not be loaded from the server.":"تعذر تحميل الإشعارات من الخادم.";
+  const markErrorText=()=>document.documentElement.lang==="en"?"Could not mark notifications as read.":"تعذر تعليم الإشعارات كمقروءة.";
+  const safeName=n=>String(n?.actor_display_name||n?.actor_username||"RGNOON").slice(0,120);
+  const label=n=>{const name=safeName(n);return n?.kind==="reaction"?`${name} تفاعل مع منشورك ${String(n?.emoji||"").slice(0,12)}`:`${name} علّق على منشورك`};
+  const reportedError=(scope,error)=>{console.error(`[RGNOON notifications] ${scope}`,error);status.textContent=scope==="mark"?markErrorText():errorText()};
+  async function load(options={}){
+    if(state.inFlight)return false;
+    const id=account();if(!id){clear();return false}
+    const generation=state.generation,token=++state.request;state.accountId=id;state.busy=true;state.inFlight=true;if(!options.silent)status.textContent="جارٍ التحميل…";
+    try{
+      if(typeof sb==="undefined"||!sb||typeof sb.rpc!=="function")throw new Error("Supabase client unavailable");
+      const result=await sb.rpc("list_my_post_interaction_notifications",{p_limit:100});
+      if(!current(id,generation)||token!==state.request)return false;
+      if(result?.error)throw result.error;if(!Array.isArray(result?.data))throw new Error("Invalid notifications response");
+      status.textContent="";list.replaceChildren();setUnread(result.data.reduce((count,n)=>count+(!n?.read_at?1:0),0));
+      if(!result.data.length){empty("لا توجد إشعارات جديدة.");return true}
+      for(const n of result.data){
+        if(!n||typeof n!=="object"||typeof n.id!=="string")continue;
+        const b=document.createElement("button");b.type="button";b.className="rg-notification-item"+(n.read_at?"":" unread");unreadState.set(b,!n.read_at);
+        const av=document.createElement("span");av.className="rg-notification-avatar";av.textContent=safeName(n).trim().slice(0,1)||"R";
+        const copy=document.createElement("span");copy.className="rg-notification-copy";const strong=document.createElement("b");strong.textContent=label(n);const small=document.createElement("small");const date=Date.parse(n.created_at);small.textContent=Number.isFinite(date)?new Date(date).toLocaleString():"";copy.append(strong,small);b.append(av,copy);
+        b.addEventListener("click",async()=>{if(!current(id,generation)||b.disabled||!unreadState.get(b))return;b.disabled=true;try{const marked=await sb.rpc("mark_my_post_interaction_notifications_read",{p_ids:[n.id]});if(marked?.error)throw marked.error;if(current(id,generation)){unreadState.set(b,false);b.classList.remove("unread");const count=badge.hidden?null:(badge.textContent==="99+"?100:Number(badge.textContent));if(Number.isInteger(count)&&count>0)setUnread(count-1)}}catch(error){if(current(id,generation))reportedError("mark",error)}finally{if(b.isConnected)b.disabled=false}});
+        list.append(b);
+      }
+      if(!list.children.length)empty("لا توجد إشعارات جديدة.");return true;
+    }catch(error){if(current(id,generation)&&token===state.request){badge.hidden=true;badge.textContent="";list.replaceChildren();reportedError("load",error);const node=document.createElement("div");node.className="rg-notification-empty";node.textContent=errorText();list.append(node)}}
+    finally{if(current(id,generation)&&token===state.request){state.busy=false;state.inFlight=false}}
+  }
+  async function markAll(){const id=account(),generation=state.generation;if(!id||state.busy)return;all.disabled=true;state.busy=true;try{const result=await sb.rpc("mark_all_my_post_interaction_notifications_read");if(result?.error)throw result.error;if(current(id,generation)){list.querySelectorAll(".rg-notification-item").forEach(item=>{unreadState.set(item,false);item.classList.remove("unread")});setUnread(0)}}catch(error){if(current(id,generation))reportedError("mark",error)}finally{if(current(id,generation))state.busy=false;all.disabled=false}}
+  function syncAccount(){const next=account();if(next===state.accountId)return;state.accountId=next;state.generation++;clear(next?"جارٍ تحميل الإشعارات…":"سجّل الدخول لعرض إشعاراتك.");if(next&&visibleSession())void load({silent:true})}
+  function restartPolling(){if(state.poll){clearInterval(state.poll);state.poll=null}if(visibleSession())state.poll=setInterval(()=>{if(visibleSession())void load({silent:true})},60000)}
+  openButton.addEventListener("click",()=>{syncAccount();state.open=!state.open;panel.hidden=!state.open;if(state.open)void load()});
+  all.addEventListener("click",()=>void markAll());
+  document.addEventListener("click",event=>{if(state.open&&!panel.contains(event.target)&&!openButton.contains(event.target)){state.open=false;panel.hidden=true}});
+  window.addEventListener("keydown",event=>{if(event.key==="Escape"&&state.open){state.open=false;panel.hidden=true}});
+  document.addEventListener("visibilitychange",()=>{restartPolling();if(document.visibilityState==="visible"&&account())void load({silent:true})});
+  if(typeof sb!=="undefined"&&sb?.auth?.onAuthStateChange)sb.auth.onAuthStateChange(()=>setTimeout(()=>{const before=state.accountId;syncAccount();restartPolling();if(before!==state.accountId&&!account()){state.open=false;panel.hidden=true}},0));
+  window.RGNOONNotifications={load,show(){syncAccount();state.open=true;panel.hidden=false;void load()},hide(){state.open=false;panel.hidden=true},clear};
+  syncAccount();restartPolling();
 })();
 </script>
 </body>
